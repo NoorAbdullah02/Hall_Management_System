@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Html5QrcodeScanner } from 'html5-qrcode';
-import { Scan, CheckCircle2, XCircle, TrendingUp, Users, Clock } from 'lucide-react';
+import { Scan, CheckCircle2, XCircle, TrendingUp, Users, Clock, Loader2 } from 'lucide-react';
 import { mealsAPI } from '@/lib/api';
 
 interface ScanResult {
@@ -68,7 +68,7 @@ export default function MealAdminScanner() {
         await validateQR(decodedText);
     };
 
-    const onScanError = (error: any) => {
+    const onScanError = (_error: any) => {
         // Ignore scan errors, they happen frequently during scanning
     };
 
@@ -193,16 +193,23 @@ export default function MealAdminScanner() {
                                         type="text"
                                         value={manualToken}
                                         onChange={(e) => setManualToken(e.target.value)}
-                                        placeholder="Or paste QR token manually..."
-                                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all"
+                                        placeholder="Enter 10-char token (e.g. ABCD1-EFGH2)"
+                                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all font-mono uppercase tracking-wider"
                                     />
                                 </div>
                                 <button
                                     type="submit"
                                     disabled={!manualToken.trim() || loading}
-                                    className="w-full py-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="w-full py-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                 >
-                                    {loading ? 'Validating...' : 'Validate Token'}
+                                    {loading ? (
+                                        <>
+                                            <Loader2 className="w-5 h-5 animate-spin" />
+                                            Validating...
+                                        </>
+                                    ) : (
+                                        'Validate Token'
+                                    )}
                                 </button>
                             </form>
                         </div>

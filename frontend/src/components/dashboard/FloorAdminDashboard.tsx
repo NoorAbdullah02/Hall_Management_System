@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
-import { useAuthStore } from '@/store/authStore';
+import { useState } from 'react';
 import { QrCode, Building } from 'lucide-react';
-import MealAdminScanner from '@/components/meal/MealAdminScanner';
+import FloorManagement from '@/components/dashboard/FloorManagement';
 
 export default function FloorAdminDashboard() {
     const [activeTab, setActiveTab] = useState<'rooms' | 'scan'>('rooms');
@@ -44,14 +43,7 @@ export default function FloorAdminDashboard() {
             </header>
 
             {activeTab === 'rooms' && (
-                <div className="glass-card p-6 min-h-[400px] flex items-center justify-center text-gray-400">
-                    <div className="text-center">
-                        <Building className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                        <h3 className="text-xl font-semibold text-white mb-2">Floor & Room Management</h3>
-                        <p>Detailed floor management interface coming soon.</p>
-                        <p className="text-sm mt-2">Use the specific "Manage Rooms" page in navigation for full access.</p>
-                    </div>
-                </div>
+                <FloorManagement />
             )}
 
             {activeTab === 'scan' && (

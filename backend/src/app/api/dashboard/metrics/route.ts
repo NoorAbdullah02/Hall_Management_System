@@ -2,12 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { users, rooms, seats, complaints, payments, userMealStatus, halls, floors } from '@/db/schema';
 import { sql, eq, and, gte, lte, count, avg } from 'drizzle-orm';
-import { verifyAuthToken } from '@/lib/auth';
+import { verifyToken, extractToken } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
     try {
-        const authResult = await verifyAuthToken(req);
-        if (!authResult.valid || !authResult.user) {
+        const authHeader = req.headers.get('authorization');
+        const token = extractToken(authHeader);
+
+        if (!token) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const authResult = verifyToken(token);
+        if (!authResult) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
@@ -30,12 +37,10 @@ export async function GET(req: NextRequest) {
             ? Math.round((occupiedSeats.count / totalSeats.count) * 100)
             : 0;
 
-        // Meal Usage Today
-        const [totalStudents] = await db
-            .select({ count: count() })
-            .from(users)
-            .where(eq(users.role, 'student'));
+        // Total Users
+        const [totalUsersCount] = await db.select({ count: count() }).from(users);
 
+        // Meal Usage Today
         const [mealsOnToday] = await db
             .select({ count: count() })
             .from(userMealStatus)
@@ -46,6 +51,15 @@ export async function GET(req: NextRequest) {
                 )
             );
 
+        const [mealsOffToday] = await db
+            .select({ count: count() })
+            .from(userMealStatus)
+            .where(
+                and(
+                    eq(userMealStatus.date, today),
+                    eq(userMealStatus.status, 'off')
+                )
+            );
         const [mealsScannedToday] = await db
             .select({ count: count() })
             .from(userMealStatus)
@@ -128,7 +142,7 @@ export async function GET(req: NextRequest) {
             apiResponseTime: Date.now(), // Calculate actual response time
             uptime: process.uptime(),
             memoryUsage: process.memoryUsage().heapUsed / 1024 / 1024, // MB
-            activeUsers: totalStudents.count,
+            activeUsers: totalUsersCount.count,
             lastBackup: new Date().toISOString(), // Get from actual backup logs
         };
 
@@ -154,8 +168,9 @@ export async function GET(req: NextRequest) {
                     status: occupancyRate > 90 ? 'full' : occupancyRate > 70 ? 'high' : 'normal',
                 },
                 mealUsage: {
-                    totalStudents: totalStudents.count,
+                    totalStudents: totalUsersCount.count,
                     mealsOnToday: mealsOnToday.count,
+                    mealsOffToday: mealsOffToday.count,
                     mealsScannedToday: mealsScannedToday.count,
                     mealsPendingToday: mealsOnToday.count - mealsScannedToday.count,
                     utilizationRate: mealsOnToday.count > 0

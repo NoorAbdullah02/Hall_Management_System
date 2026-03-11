@@ -13,6 +13,17 @@ export function formatDate(date: string | Date): string {
     });
 }
 
+/**
+ * Format a date to YYYY-MM-DD using UTC methods to prevent day-shifting
+ */
+export function formatLocalDate(date: Date | string): string {
+    const d = new Date(date);
+    const year = d.getUTCFullYear();
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
 export function formatDateTime(date: string | Date): string {
     return new Date(date).toLocaleString('en-US', {
         year: 'numeric',

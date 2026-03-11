@@ -74,6 +74,9 @@ export const audit = {
     toggleMeal: (userId: string, mealType: string, date: string, status: string) =>
         createAuditLog({ userId, action: 'update', entity: 'meal_status', details: { mealType, date, status } }),
 
+    verifyPayment: (userId: string, paymentId: string, status: string) =>
+        createAuditLog({ userId, action: 'verify_payment', entity: 'payments', entityId: paymentId, details: { status } }),
+
     search: (userId: string, query: string, resultsCount: number) =>
         createAuditLog({ userId, action: 'search', entity: 'search', details: { query, resultsCount } }),
 };

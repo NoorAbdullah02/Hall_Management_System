@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { QrCode, Calendar, TrendingUp, MessageSquare, Bell } from 'lucide-react';
+import { QrCode, Calendar, TrendingUp, MessageSquare, Bell, Loader2 } from 'lucide-react';
 import StudentMealQR from '@/components/meal/StudentMealQR';
 
 import { useQuery } from '@tanstack/react-query';
@@ -13,17 +13,22 @@ function MealSchedule() {
     const { user } = useAuthStore();
     const hallId = user?.seat?.hall?.id;
 
-    // Get start/end of current week
+    // Get start/end of current week in local time YYYY-MM-DD
     const today = new Date();
-    const startOfWeek = new Date(today.setDate(today.getDate() - today.getDay() + 1));
-    const endOfWeek = new Date(today.setDate(today.getDate() - today.getDay() + 7));
+    const start = new Date(today);
+    start.setDate(today.getDate() - today.getDay() + (today.getDay() === 0 ? -6 : 1)); // Monday
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6); // Sunday
+
+    const startDate = start.toLocaleDateString('en-CA');
+    const endDate = end.toLocaleDateString('en-CA');
 
     const { data: schedulesData, isLoading } = useQuery({
-        queryKey: ['meal-schedules', hallId, startOfWeek.toISOString()],
+        queryKey: ['meal-schedules', hallId, startDate, endDate],
         queryFn: () => mealsAPI.getSchedules({
             hallId,
-            startDate: startOfWeek.toISOString(),
-            endDate: endOfWeek.toISOString()
+            startDate,
+            endDate
         }),
         enabled: !!hallId
     });
@@ -215,6 +220,57 @@ function NotificationsPanel() {
                         </motion.div>
                     ))}
                 </div>
+            </div>
+        </div>
+    );
+}
+
+// Usage Analytics Component
+function UsageAnalytics() {
+    const { data: statsData, isLoading } = useQuery({
+        queryKey: ['student-stats'],
+        queryFn: () => mealsAPI.getStudentStats(),
+    });
+
+    const stats = statsData?.data?.data || { todayCost: 0, monthlyTotal: 0 };
+
+    if (isLoading) {
+        return (
+            <div className="glass-card p-12 text-center flex flex-col items-center justify-center">
+                <Loader2 className="w-12 h-12 text-cyan-500 animate-spin mb-4" />
+                <p className="text-gray-400">Loading your consumption data...</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="glass-card p-6 bg-gradient-to-br from-cyan-500/10 to-transparent border-cyan-500/20">
+                    <p className="text-sm font-medium text-cyan-400 mb-2 uppercase tracking-wider">Today's Estimated Cost</p>
+                    <h3 className="text-4xl font-extrabold text-white">৳{stats.todayCost}</h3>
+                    <p className="text-xs text-gray-500 mt-4 flex items-center gap-1">
+                        <Bell className="w-3 h-3" />
+                        Based on your current ON/OFF settings
+                    </p>
+                </div>
+
+                <div className="glass-card p-6 bg-gradient-to-br from-purple-500/10 to-transparent border-purple-500/20">
+                    <p className="text-sm font-medium text-purple-400 mb-2 uppercase tracking-wider">Total Month Exposure</p>
+                    <h3 className="text-4xl font-extrabold text-white">৳{stats.monthlyTotal}</h3>
+                    <p className="text-xs text-gray-500 mt-4 flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />
+                        Accurate projection including hall-wide settings
+                    </p>
+                </div>
+            </div>
+
+            <div className="glass-card p-8 text-center bg-white/5">
+                <TrendingUp className="w-12 h-12 text-cyan-400 mx-auto mb-4 opacity-50" />
+                <h2 className="text-2xl font-bold text-white mb-2">Detailed Trends Coming Soon</h2>
+                <p className="text-gray-400 max-w-sm mx-auto">
+                    Advanced visualizations of your consumption patterns and nutritional insights are being developed for the next update.
+                </p>
             </div>
         </div>
     );

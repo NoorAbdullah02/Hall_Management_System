@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
         }
 
         const targetDate = new Date(date);
-        targetDate.setHours(0, 0, 0, 0);
+        targetDate.setUTCHours(0, 0, 0, 0); // Use UTC to avoid local timezone shifts during storage
 
         // Check if menu entry exists
         const [existing] = await db
@@ -115,25 +115,19 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'hallId is required' }, { status: 400 });
         }
 
-        let query = db.select().from(mealMenus).where(eq(mealMenus.hallId, hallId));
+        const conditions = [eq(mealMenus.hallId, hallId)];
 
         if (date) {
             const targetDate = new Date(date);
-            targetDate.setHours(0, 0, 0, 0);
-            query = query.where(and(
-                eq(mealMenus.hallId, hallId),
-                eq(mealMenus.date, targetDate)
-            )) as any;
+            targetDate.setUTCHours(0, 0, 0, 0);
+            conditions.push(eq(mealMenus.date, targetDate));
         }
 
         if (mealType) {
-            query = query.where(and(
-                eq(mealMenus.hallId, hallId),
-                eq(mealMenus.mealType, mealType as any)
-            )) as any;
+            conditions.push(eq(mealMenus.mealType, mealType as any));
         }
 
-        const costs = await query;
+        const costs = await db.select().from(mealMenus).where(and(...conditions));
 
         return NextResponse.json({
             success: true,
@@ -175,7 +169,7 @@ export async function PUT(req: NextRequest) {
         for (const update of updates) {
             const { hallId, date, mealType, mealCost } = update;
             const targetDate = new Date(date);
-            targetDate.setHours(0, 0, 0, 0);
+            targetDate.setUTCHours(0, 0, 0, 0);
 
             const [existing] = await db
                 .select()

@@ -11,7 +11,7 @@ import { audit } from '@/lib/audit';
 
 // GET meal QR codes
 export async function GET(request: NextRequest) {
-    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin'], async () => {
+    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin', 'student'], async () => {
         try {
             const { searchParams } = new URL(request.url);
             const hallId = searchParams.get('hallId');
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
             }
 
             // Generate QR
-            const qr = await generateMealQR(hallId, mealType, date, expiryMinutes);
+            const qr = await generateMealQR(hallId, mealType, new Date(date).toISOString(), expiryMinutes);
 
             // Save to database
             const newQr = await db

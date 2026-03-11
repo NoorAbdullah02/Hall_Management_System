@@ -3,7 +3,7 @@ import { db } from '@/db';
 import { users } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { registerSchema } from '@/lib/validations';
-import { hashPassword, generateToken } from '@/lib/auth';
+import { hashPassword, generateToken, generateStudentId, getUserById } from '@/lib/auth';
 import { successResponse, errorResponse, validationErrorResponse, serverErrorResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
 
@@ -58,6 +58,9 @@ export async function POST(request: NextRequest) {
         // Hash password
         const hashedPassword = await hashPassword(password);
 
+        // Generate student ID if student
+        const studentId = role === 'student' ? await generateStudentId() : null;
+
         // Create user
         const newUser = await db
             .insert(users)
@@ -67,14 +70,10 @@ export async function POST(request: NextRequest) {
                 name,
                 phone,
                 role,
+                studentId,
                 isActive: true,
             })
-            .returning({
-                id: users.id,
-                email: users.email,
-                name: users.name,
-                role: users.role,
-            });
+            .returning();
 
         const createdUser = newUser[0];
 
@@ -88,9 +87,11 @@ export async function POST(request: NextRequest) {
         // Log audit
         await audit.register(createdUser.id, createdUser.role);
 
+        const fullUser = await getUserById(createdUser.id);
+
         return successResponse({
             token,
-            user: createdUser,
+            user: fullUser,
         }, 201);
     } catch (error) {
         return serverErrorResponse(error);

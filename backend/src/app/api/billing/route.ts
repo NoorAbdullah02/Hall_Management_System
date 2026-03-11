@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
 import { monthlyBills, userMealStatus, mealConfigs, users, seats, rooms, floors, halls, dailyMealCosts } from '@/db/schema';
-import { eq, and, sql, gte, lte } from 'drizzle-orm';
+import { eq, and, gte, lte, sql, inArray } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { successResponse, errorResponse, serverErrorResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
@@ -25,8 +25,8 @@ export async function POST(request: NextRequest) {
 
             if (monthIndex === -1) return errorResponse('Invalid month name', 400);
 
-            const startDate = new Date(year, monthIndex, 1);
-            const endDate = new Date(year, monthIndex + 1, 0);
+            const startDate = new Date(Date.UTC(year, monthIndex, 1));
+            const endDate = new Date(Date.UTC(year, monthIndex + 1, 0));
 
             // 1. Get all students and their assigned halls
             const studentHalls = await db
@@ -60,13 +60,13 @@ export async function POST(request: NextRequest) {
                 .select()
                 .from(dailyMealCosts)
                 .where(and(
-                    sql`${dailyMealCosts.hallId} IN ${hallIds}`,
+                    inArray(dailyMealCosts.hallId, hallIds),
                     gte(dailyMealCosts.date, startDate),
                     lte(dailyMealCosts.date, endDate)
                 ));
 
             // Map daily costs for quick lookup: hallId_dateStr -> costs
-            const dailyCostsMap: Record<string, typeof dailyMealCosts.$inferSelect> = {};
+            const dailyCostsMap: Record<string, any> = {};
             monthDailyCosts.forEach(dc => {
                 const dateKey = `${dc.hallId}_${dc.date.toISOString().split('T')[0]}`;
                 dailyCostsMap[dateKey] = dc;
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
                 .select()
                 .from(userMealStatus)
                 .where(and(
-                    sql`${userMealStatus.studentId} IN ${studentIds}`,
+                    inArray(userMealStatus.studentId, studentIds),
                     gte(userMealStatus.date, startDate),
                     lte(userMealStatus.date, endDate)
                 ));
@@ -94,8 +94,8 @@ export async function POST(request: NextRequest) {
             for (const student of studentHalls) {
                 let mealTotalCost = 0;
 
-                // Iterate through each day of the month
-                for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+                // Iterate through each day of the month using UTC
+                for (let d = new Date(startDate); d <= endDate; d.setUTCDate(d.getUTCDate() + 1)) {
                     const dateStr = d.toISOString().split('T')[0];
                     const dailyKey = `${student.hallId}_${dateStr}`;
                     const dailyCosts = dailyCostsMap[dailyKey];
@@ -173,8 +173,8 @@ export async function GET(request: NextRequest) {
             const { searchParams } = new URL(request.url);
             const studentId = searchParams.get('studentId') || user.userId;
 
-            // Only super_admin or the student themselves can view their bills
-            if (user.role !== 'super_admin' && studentId !== user.userId) {
+            // Only super_admin, hall_admin or the student themselves can view their bills
+            if (user.role !== 'super_admin' && user.role !== 'hall_admin' && studentId !== user.userId) {
                 return errorResponse('Forbidden', 403);
             }
 

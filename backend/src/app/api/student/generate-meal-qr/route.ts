@@ -15,6 +15,8 @@ export async function POST(req: NextRequest) {
     return withRole(req, ['student'], async (request, user) => {
         try {
             const studentId = user.userId;
+            const body = await req.json().catch(() => ({}));
+            const requestedType = body.mealType;
 
             // Get current meal window
             const currentMeal = getCurrentMealWindow();
@@ -33,6 +35,14 @@ export async function POST(req: NextRequest) {
             }
 
             const mealType = currentMeal.mealType;
+
+            // If a specific meal type was requested, it MUST match the current window
+            if (requestedType && requestedType !== mealType) {
+                return NextResponse.json({
+                    error: 'Invalid meal window',
+                    message: `You can currently only generate QR codes for ${currentMeal.displayName}.`,
+                }, { status: 400 });
+            }
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
@@ -48,14 +58,38 @@ export async function POST(req: NextRequest) {
                     )
                 );
 
-            if (!mealStatus) {
-                return NextResponse.json({
-                    error: 'Meal not enabled',
-                    message: `You haven't opted in for ${currentMeal.displayName} today. Please enable your meal first.`,
-                }, { status: 400 });
+            let effectiveMealStatus = mealStatus;
+
+            if (!effectiveMealStatus) {
+                // Fallback to user's default meal status
+                const [userProfile] = await db
+                    .select({ mealDefaultStatus: users.mealDefaultStatus })
+                    .from(users)
+                    .where(eq(users.id, studentId))
+                    .limit(1);
+
+                if (userProfile?.mealDefaultStatus === 'on') {
+                    // Create the record automatically if default is "on"
+                    const [newStatus] = await db
+                        .insert(userMealStatus)
+                        .values({
+                            studentId,
+                            date: today,
+                            mealType,
+                            status: 'on',
+                            qrToken: crypto.randomBytes(16).toString('hex'), // Initial token
+                        })
+                        .returning();
+                    effectiveMealStatus = newStatus;
+                } else {
+                    return NextResponse.json({
+                        error: 'Meal not enabled',
+                        message: `You haven't opted in for ${currentMeal.displayName} today. Please enable your meal first.`,
+                    }, { status: 400 });
+                }
             }
 
-            if (mealStatus.status !== 'on') {
+            if (effectiveMealStatus.status !== 'on') {
                 return NextResponse.json({
                     error: 'Meal is OFF',
                     message: `Your ${currentMeal.displayName} is currently OFF. Please turn it ON to generate QR code.`,
@@ -63,11 +97,11 @@ export async function POST(req: NextRequest) {
             }
 
             // Check if already scanned
-            if (mealStatus.isScanned) {
+            if (effectiveMealStatus.isScanned) {
                 return NextResponse.json({
                     error: 'Meal already collected',
                     message: `You have already collected your ${currentMeal.displayName} today.`,
-                    scannedAt: mealStatus.scannedAt,
+                    scannedAt: effectiveMealStatus.scannedAt,
                 }, { status: 400 });
             }
 
@@ -78,7 +112,7 @@ export async function POST(req: NextRequest) {
                 .where(
                     and(
                         eq(studentMealQr.studentId, studentId),
-                        eq(studentMealQr.mealStatusId, mealStatus.id),
+                        eq(studentMealQr.mealStatusId, effectiveMealStatus.id),
                         eq(studentMealQr.isUsed, false),
                         gte(studentMealQr.expiresAt, new Date())
                     )
@@ -96,7 +130,7 @@ export async function POST(req: NextRequest) {
                             type: mealType,
                             displayName: currentMeal.displayName,
                             date: today.toISOString().split('T')[0],
-                            status: mealStatus.status,
+                            status: effectiveMealStatus.status,
                             timeWindow: getMealTimeDisplay(mealType),
                             minutesRemaining: currentMeal.minutesRemaining,
                         },
@@ -104,12 +138,22 @@ export async function POST(req: NextRequest) {
                 });
             }
 
-            // Generate new QR code
-            const qrToken = crypto.randomBytes(32).toString('base64url');
+            // Generate new QR code and a readable manual token
+            const generateReadableToken = () => {
+                const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Avoid ambiguous chars
+                let token = '';
+                for (let i = 0; i < 10; i++) {
+                    if (i === 5) token += '-';
+                    token += chars.charAt(Math.floor(Math.random() * chars.length));
+                }
+                return token;
+            };
+
+            const qrToken = generateReadableToken();
             const qrData = JSON.stringify({
                 token: qrToken,
                 studentId,
-                mealStatusId: mealStatus.id,
+                mealStatusId: effectiveMealStatus.id,
                 mealType,
                 date: today.toISOString().split('T')[0],
                 timestamp: Date.now(),
@@ -130,7 +174,7 @@ export async function POST(req: NextRequest) {
             // Save to database
             await db.insert(studentMealQr).values({
                 studentId,
-                mealStatusId: mealStatus.id,
+                mealStatusId: effectiveMealStatus.id,
                 qrCode: qrCodeImage,
                 qrToken,
                 expiresAt,
@@ -147,7 +191,7 @@ export async function POST(req: NextRequest) {
                         type: mealType,
                         displayName: currentMeal.displayName,
                         date: today.toISOString().split('T')[0],
-                        status: mealStatus.status,
+                        status: effectiveMealStatus.status,
                         timeWindow: getMealTimeDisplay(mealType),
                         minutesRemaining: currentMeal.minutesRemaining,
                     },
@@ -167,6 +211,9 @@ export async function GET(req: NextRequest) {
             const { searchParams } = new URL(req.url);
             const date = searchParams.get('date');
             const mealType = searchParams.get('mealType');
+
+            const currentMeal = getCurrentMealWindow();
+            const nextMeal = getNextMealWindow();
 
             if (!date || !mealType) {
                 return NextResponse.json({ error: 'Date and meal type are required' }, { status: 400 });
@@ -190,10 +237,20 @@ export async function GET(req: NextRequest) {
                 .limit(1);
 
             if (!mealStatus) {
+                // Fallback to user's default meal status
+                const [userProfile] = await db
+                    .select({ mealDefaultStatus: users.mealDefaultStatus })
+                    .from(users)
+                    .where(eq(users.id, studentId))
+                    .limit(1);
+
                 return NextResponse.json({
                     hasMeal: false,
-                    status: 'off',
-                    message: 'No meal configured for this date'
+                    status: userProfile?.mealDefaultStatus || 'off',
+                    isScanned: false,
+                    scannedAt: null,
+                    qr: null,
+                    message: 'Using default meal status'
                 });
             }
 
@@ -219,6 +276,18 @@ export async function GET(req: NextRequest) {
                     qrToken: existingQr.qrToken,
                     expiresAt: existingQr.expiresAt,
                     isExpired: new Date(existingQr.expiresAt) < new Date(),
+                } : null,
+                activeMeal: currentMeal ? {
+                    type: currentMeal.mealType,
+                    displayName: currentMeal.displayName,
+                    minutesRemaining: currentMeal.minutesRemaining,
+                    timeWindow: getMealTimeDisplay(currentMeal.mealType),
+                } : null,
+                nextMeal: nextMeal ? {
+                    type: nextMeal.mealType,
+                    displayName: nextMeal.displayName,
+                    startsIn: nextMeal.minutesRemaining,
+                    timeWindow: getMealTimeDisplay(nextMeal.mealType),
                 } : null,
             });
         } catch (error) {

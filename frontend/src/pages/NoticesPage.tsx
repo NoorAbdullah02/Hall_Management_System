@@ -70,7 +70,7 @@ export default function NoticesPage() {
 
         const payload = {
             ...form,
-            hallId: form.isGlobal ? undefined : (isSuperAdmin((user?.role as any) || '') ? form.hallId : undefined),
+            hallId: form.isGlobal ? undefined : (isSuperAdmin((user?.role as any) || '') ? form.hallId : user?.hallId),
             expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : undefined,
         };
 

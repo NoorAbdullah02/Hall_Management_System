@@ -17,7 +17,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import { mealsAPI, billingAPI, hallsAPI } from '@/lib/api';
 import toast from 'react-hot-toast';
-import { formatCurrency } from '@/lib/utils';
+import { formatLocalDate } from '@/lib/utils';
 
 export default function HallAdminDashboard() {
     const [isGenerating, setIsGenerating] = useState(false);
@@ -31,15 +31,6 @@ export default function HallAdminDashboard() {
     });
 
     const hall = hallsData?.data?.data?.halls?.[0];
-
-    // --- Stats ---
-    const { data: statsData } = useQuery({
-        queryKey: ['hall-stats', hall?.id],
-        queryFn: () => hallsAPI.getStats(hall.id),
-        enabled: !!hall?.id,
-    });
-
-    const stats = statsData?.data?.data || null;
 
     // --- Billing ---
     const generateBillsMutation = useMutation({
@@ -90,23 +81,8 @@ export default function HallAdminDashboard() {
                         <Building className="w-6 h-6 text-emerald-400" />
                         Hall Stats
                     </h2>
-                    <div className="space-y-4">
-                        <div className="flex justify-between text-sm py-2 border-b border-white/5">
-                            <span className="text-gray-400">Total Students</span>
-                            <span className="text-white font-bold">{stats?.totalStudents || 0}</span>
-                        </div>
-                        <div className="flex justify-between text-sm py-2 border-b border-white/5">
-                            <span className="text-gray-400">Meals ON (Today)</span>
-                            <span className="text-green-400 font-bold">{stats?.activeMealsToday || 0}</span>
-                        </div>
-                        <div className="flex justify-between text-sm py-2 border-b border-white/5">
-                            <span className="text-gray-400">Meals OFF (Today)</span>
-                            <span className="text-red-400 font-bold">{(stats?.totalStudents || 0) - (stats?.activeMealsToday || 0)}</span>
-                        </div>
-                        <div className="flex justify-between text-sm py-2">
-                            <span className="text-gray-400">Target Revenue ({stats?.month || 'Current'})</span>
-                            <span className="text-white font-bold">{formatCurrency(stats?.targetRevenue || 0)}</span>
-                        </div>
+                    <div className="flex items-center justify-center h-40 text-gray-500 italic">
+                        Real-time stats coming from central dashboard...
                     </div>
                 </section>
 
@@ -173,7 +149,7 @@ export default function HallAdminDashboard() {
 
 function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => void }) {
     const queryClient = useQueryClient();
-    const [dailyDate, setDailyDate] = useState(new Date().toISOString().split('T')[0]);
+    const [dailyDate, setDailyDate] = useState(formatLocalDate(new Date()));
     const [activeTab, setActiveTab] = useState<'global' | 'daily'>('global');
 
     // Global Config Query
@@ -185,9 +161,11 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
     const [formConfig, setFormConfig] = useState<any>(null);
 
     // Initialize form
-    if (configData?.data?.data?.config && !formConfig) {
-        setFormConfig(configData.data.data.config);
-    }
+    useEffect(() => {
+        if (configData?.data?.data?.config) {
+            setFormConfig(configData.data.data.config);
+        }
+    }, [configData]);
 
     const currentConfig = formConfig || {
         breakfastCost: 0,
@@ -200,7 +178,7 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
     // Daily Config Query
     const { data: dailyConfigData } = useQuery({
         queryKey: ['daily-meal-config', hallId, dailyDate],
-        queryFn: () => mealsAPI.getDailyMealCosts(hallId, dailyDate),
+        queryFn: () => mealsAPI.getDailyMealCosts(hallId, { date: dailyDate }),
     });
 
     const [dailyForm, setDailyForm] = useState<any>(null);
@@ -220,7 +198,7 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
                 });
             }
         }
-    }, [activeTab, fetchedDaily, dailyDate, currentConfig]);
+    }, [activeTab, fetchedDaily, dailyDate, currentConfig.breakfastCost, currentConfig.lunchCost, currentConfig.dinnerCost]);
 
     const updateConfigMutation = useMutation({
         mutationFn: (data: any) => mealsAPI.updateMealConfig(hallId, data),
@@ -242,7 +220,7 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
 
     const handleSaveGlobal = (e: React.FormEvent) => {
         e.preventDefault();
-        updateConfigMutation.mutate(formConfig);
+        updateConfigMutation.mutate(currentConfig);
     };
 
     return (
@@ -258,8 +236,6 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
                 initial={{ opacity: 0, scale: 0.95, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                drag
-                dragConstraints={{ left: -100, right: 100, top: -100, bottom: 100 }}
                 className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col max-h-[90vh]"
             >
                 <div className="flex justify-between items-center p-6 border-b border-white/5 bg-white/5">
@@ -321,12 +297,12 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
 
                                 <div className="space-y-2">
                                     <label className="block text-sm font-medium text-gray-400 font-mono uppercase tracking-tighter">Other Charges (Addons)</label>
-                                    {Object.entries(currentConfig.otherCharges as Record<string, number>).map(([key, val], idx) => (
+                                    {Object.entries(currentConfig.otherCharges || {}).map(([key, val], idx) => (
                                         <div key={idx} className="flex gap-2">
                                             <input type="text" value={key} disabled className="input-field flex-1 opacity-50" />
                                             <input
                                                 type="number"
-                                                value={val}
+                                                value={val as number}
                                                 onChange={(e) => {
                                                     const newCharges = { ...(currentConfig.otherCharges as object), [key]: parseInt(e.target.value) || 0 };
                                                     setFormConfig({ ...currentConfig, otherCharges: newCharges });
@@ -415,10 +391,10 @@ function SettingsModal({ hallId, onClose }: { hallId: string; onClose: () => voi
                             <button
                                 onClick={() => updateDailyMutation.mutate({ ...dailyForm, date: dailyDate })}
                                 disabled={updateDailyMutation.isPending}
-                                className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition-all flex items-center justify-center gap-2"
+                                className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
                             >
-                                {updateDailyMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                                Optimize Daily Costs
+                                {updateDailyMutation.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
+                                Save Daily Overrides
                             </button>
                         </div>
                     )}
@@ -444,3 +420,4 @@ function CostInput({ label, value, onChange }: { label: string; value: number; o
         </div>
     );
 }
+

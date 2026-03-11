@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
-import { userMealStatus, mealConfigs, seats, rooms, floors, users, mealScans, dailyMealCosts } from '@/db/schema';
-import { eq, and, gte, lte, sql } from 'drizzle-orm';
+import { userMealStatus, mealConfigs, seats, rooms, floors, users, dailyMealCosts } from '@/db/schema';
+import { eq, and, gte, lte, sql, count } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { successResponse, serverErrorResponse } from '@/lib/responses';
 
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
         try {
             // 1. Get student's hall
             const studentInfo = await db
-                .select({ hallId: floors.hallId })
+                .select({ hallId: floors.hallId, mealDefaultStatus: users.mealDefaultStatus })
                 .from(users)
                 .leftJoin(seats, eq(users.id, seats.studentId))
                 .leftJoin(rooms, eq(seats.roomId, rooms.id))
@@ -19,10 +19,11 @@ export async function GET(request: NextRequest) {
                 .limit(1);
 
             if (studentInfo.length === 0 || !studentInfo[0].hallId) {
-                return successResponse({ todayCost: 0, monthlyTotal: 0 });
+                return successResponse({ todayCost: 0, monthlyTotal: 0, activePlans: 0, verifiedScans: 0 });
             }
 
             const hallId = studentInfo[0].hallId;
+            const defaultStatus = studentInfo[0].mealDefaultStatus || 'on';
 
             // 2. Get global hall meal configuration
             const config = await db
@@ -49,73 +50,26 @@ export async function GET(request: NextRequest) {
                     lte(dailyMealCosts.date, endOfMonth)
                 ));
 
-            // Helper: Generate local YYYY-MM-DD key from Date object
             const getDateKey = (d: Date) => {
-                const offset = d.getTimezoneOffset() * 60000;
-                const localDate = new Date(d.getTime() - offset);
-                return localDate.toISOString().split('T')[0];
+                const year = d.getUTCFullYear();
+                const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(d.getUTCDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
             };
 
             const dailyCostsMap: Record<string, typeof dailyMealCosts.$inferSelect> = {};
             fetchedDailyCosts.forEach(dc => {
-                // Assuming date is stored as Local Midnight, we can trust the ISO string split if environment is consistent
-                // Or better, we explicitly strip time.
                 const key = getDateKey(new Date(dc.date));
                 dailyCostsMap[key] = dc;
             });
 
-            // Helper to get cost for a specific date
             const getCostsForDate = (date: Date) => {
                 const key = getDateKey(date);
                 return dailyCostsMap[key] || globalCosts;
             };
 
-            // 4. Calculate Today's Cost
-            let todayCost = 0;
-            const todayCosts = getCostsForDate(today);
-
-            const todayStats = await db
-                .select()
-                .from(userMealStatus)
-                .where(and(
-                    eq(userMealStatus.studentId, user.userId),
-                    eq(userMealStatus.date, today),
-                    eq(userMealStatus.status, 'on')
-                ));
-
-            // Default check for today - improved partial logic
-            const student = await db.select({ def: users.mealDefaultStatus }).from(users).where(eq(users.id, user.userId)).limit(1);
-            const defaultStatus = student[0]?.def || 'on';
-
-            // Map present meals
-            const todayMealsPresent = new Set(todayStats.map(m => m.mealType));
-            const allMealTypes: ('breakfast' | 'lunch' | 'dinner')[] = ['breakfast', 'lunch', 'dinner'];
-
-            // Calculate cost: Explicitly ON + Implicitly ON (if default is ON and not present)
-            // Correction: todayStats only returns 'on'. We need 'off' too to distinguish explicit OFF vs Missing.
-            // Let's refactor: fetch ALL stats for today
-            const todayAllStats = await db
-                .select()
-                .from(userMealStatus)
-                .where(and(
-                    eq(userMealStatus.studentId, user.userId),
-                    eq(userMealStatus.date, today)
-                ));
-
-            const todayStatsMap = new Map(todayAllStats.map(s => [s.mealType, s.status]));
-
-            allMealTypes.forEach(type => {
-                const status = todayStatsMap.get(type) || defaultStatus;
-                if (status === 'on') {
-                    if (type === 'breakfast') todayCost += todayCosts.breakfastCost;
-                    if (type === 'lunch') todayCost += todayCosts.lunchCost;
-                    if (type === 'dinner') todayCost += todayCosts.dinnerCost;
-                }
-            });
-
-            // 5. Calculate Monthly Total Cost
-            // Fetch all explicit "ON" or "OFF" statuses for this month
-            const monthlyStats = await db
+            // 4. Calculate Costs and Participation from the same data
+            const monthlyStatsRows = await db
                 .select()
                 .from(userMealStatus)
                 .where(and(
@@ -124,18 +78,24 @@ export async function GET(request: NextRequest) {
                     lte(userMealStatus.date, endOfMonth)
                 ));
 
-            // Map stats by date
             const statsByDate: Record<string, Map<string, string>> = {};
-            monthlyStats.forEach(stat => {
+            let activePlansCount = 0;
+            let verifiedScansCount = 0;
+
+            monthlyStatsRows.forEach(stat => {
                 const d = getDateKey(new Date(stat.date));
                 if (!statsByDate[d]) statsByDate[d] = new Map();
                 statsByDate[d].set(stat.mealType, stat.status);
+
+                if (stat.status === 'on') activePlansCount++;
+                if (stat.isScanned) verifiedScansCount++;
             });
 
             let monthlyTotal = 0;
+            let todayCost = 0;
             const oneDay = 24 * 60 * 60 * 1000;
+            const todayKey = getDateKey(today);
 
-            // Iterate each day of the month
             for (let d = new Date(startOfMonth); d <= endOfMonth; d.setTime(d.getTime() + oneDay)) {
                 const dateKey = getDateKey(d);
                 const dayStatsMap = statsByDate[dateKey] || new Map();
@@ -143,13 +103,15 @@ export async function GET(request: NextRequest) {
 
                 const allMealTypes: ('breakfast' | 'lunch' | 'dinner')[] = ['breakfast', 'lunch', 'dinner'];
                 allMealTypes.forEach(type => {
-                    // Status is Explicit (from Map) or Implicit (Default)
                     const status = dayStatsMap.get(type) || defaultStatus;
-
                     if (status === 'on') {
-                        if (type === 'breakfast') monthlyTotal += dayCosts.breakfastCost;
-                        if (type === 'lunch') monthlyTotal += dayCosts.lunchCost;
-                        if (type === 'dinner') monthlyTotal += dayCosts.dinnerCost;
+                        let cost = 0;
+                        if (type === 'breakfast') cost = dayCosts.breakfastCost;
+                        else if (type === 'lunch') cost = dayCosts.lunchCost;
+                        else if (type === 'dinner') cost = dayCosts.dinnerCost;
+
+                        monthlyTotal += cost;
+                        if (dateKey === todayKey) todayCost += cost;
                     }
                 });
             }
@@ -157,6 +119,11 @@ export async function GET(request: NextRequest) {
             return successResponse({
                 todayCost,
                 monthlyTotal,
+                stats: {
+                    activePlans: activePlansCount,
+                    verifiedScans: verifiedScansCount
+                },
+                config: config[0] || null,
                 currency: 'BDT'
             });
 

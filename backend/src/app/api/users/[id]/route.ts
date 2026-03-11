@@ -2,8 +2,8 @@ import { NextRequest } from 'next/server';
 import { db } from '@/db';
 import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
-import { withSuperAdmin, withRole } from '@/middleware/rbac';
-import { successResponse, notFoundResponse, errorResponse, serverErrorResponse } from '@/lib/responses';
+import { withSuperAdmin, withRole, withAuth } from '@/middleware/rbac';
+import { successResponse, notFoundResponse, errorResponse, serverErrorResponse, forbiddenResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
 
 const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'superadmin@hall.com';
@@ -16,7 +16,17 @@ interface RouteParams {
 export async function GET(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
 
-    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin'], async () => {
+    return withAuth(request, async (req, authUser) => {
+        // Allow if:
+        // 1. User is accessing their own profile
+        // 2. User has administrative role
+        const canAccess =
+            authUser.userId === id ||
+            ['super_admin', 'hall_admin', 'floor_admin'].includes(authUser.role);
+
+        if (!canAccess) {
+            return forbiddenResponse('Insufficient permissions to view this profile');
+        }
         try {
             const user = await db
                 .select({
@@ -68,18 +78,19 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
             }
 
             // Only allow specific fields to be updated
-            const allowedFields = ['name', 'phone', 'isActive', 'profileImage'];
-            if (authUser.role === 'super_admin') {
-                allowedFields.push('role');
-            }
-            const updateData: Record<string, unknown> = { updatedAt: new Date() };
+            const allowedFields = ['name', 'phone', 'isActive', 'profileImage', 'role'];
+            const updateData: Record<string, any> = { updatedAt: new Date() };
 
             for (const field of allowedFields) {
                 if (body[field] !== undefined) {
+                    // Only super admin can change roles
+                    if (field === 'role' && authUser.role !== 'super_admin') continue;
+                    console.log(`[USER_UPDATE] Updating field ${field} for user ${id} to:`, body[field]);
                     updateData[field] = body[field];
                 }
             }
 
+            console.log(`[USER_UPDATE] Final update data for user ${id}:`, updateData);
             const updated = await db
                 .update(users)
                 .set(updateData)

@@ -2,13 +2,11 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { mealsAPI, hallsAPI } from '@/lib/api';
 import { Loader2, Plus, Calendar as CalendarIcon, Save, Trash2 } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatLocalDate } from '@/lib/utils';
 import toast from 'react-hot-toast';
-import { useAuthStore } from '@/store/authStore';
 
 export default function MealScheduleManager() {
     const queryClient = useQueryClient();
-    const { user } = useAuthStore();
     const [selectedDate, setSelectedDate] = useState(new Date());
     const [selectedHall, setSelectedHall] = useState<string>('');
 
@@ -25,11 +23,11 @@ export default function MealScheduleManager() {
         }
     }, [halls, selectedHall]);
 
-    const { data: schedules, isLoading } = useQuery({
-        queryKey: ['meal-schedules', selectedDate.toISOString(), selectedHall],
+    const { data: schedules } = useQuery({
+        queryKey: ['meal-schedules', formatLocalDate(selectedDate), selectedHall],
         queryFn: () => mealsAPI.getSchedules({
-            startDate: selectedDate.toISOString(),
-            endDate: selectedDate.toISOString(),
+            startDate: formatLocalDate(selectedDate),
+            endDate: formatLocalDate(selectedDate),
             hallId: selectedHall
         }),
         enabled: !!selectedHall
@@ -42,7 +40,11 @@ export default function MealScheduleManager() {
             toast.success('Menu updated successfully');
         },
         onError: (error: any) => {
-            toast.error(error.response?.data?.message || 'Failed to update menu');
+            console.error('Menu save error:', error);
+            const errorData = error.response?.data;
+            const errorMsg = errorData?.error || errorData?.message || error.message || 'Failed to update menu';
+            const details = errorData?.details ? ` - ${typeof errorData.details === 'string' ? errorData.details : JSON.stringify(errorData.details)}` : '';
+            toast.error(`${errorMsg}${details}`);
         }
     });
 
@@ -51,7 +53,7 @@ export default function MealScheduleManager() {
 
         createMutation.mutate({
             hallId: selectedHall,
-            date: selectedDate,
+            date: formatLocalDate(selectedDate),
             mealType: type,
             menuItems: items,
             description
@@ -67,8 +69,11 @@ export default function MealScheduleManager() {
                             <CalendarIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                             <input
                                 type="date"
-                                value={format(selectedDate, 'yyyy-MM-dd')}
-                                onChange={(e) => setSelectedDate(new Date(e.target.value))}
+                                value={formatLocalDate(selectedDate)}
+                                onChange={(e) => {
+                                    const [y, m, d] = e.target.value.split('-').map(Number);
+                                    setSelectedDate(new Date(Date.UTC(y, m - 1, d)));
+                                }}
                                 className="pl-10 input-field bg-slate-900/50"
                             />
                         </div>
@@ -86,9 +91,12 @@ export default function MealScheduleManager() {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {['breakfast', 'lunch', 'dinner'].map((type) => {
-                        const schedule = schedules?.data?.data?.schedules?.find((s: any) =>
-                            new Date(s.date).toDateString() === selectedDate.toDateString() && s.mealType === type
-                        );
+                        const currentDateStr = formatLocalDate(selectedDate);
+                        const schedule = schedules?.data?.data?.schedules?.find((s: any) => {
+                            // Compare using YYYY-MM-DD strings to avoid timezone mismatch
+                            const scheduleDateStr = formatLocalDate(s.date);
+                            return scheduleDateStr === currentDateStr && s.mealType === type;
+                        });
                         return (
                             <MealEditor
                                 key={type}

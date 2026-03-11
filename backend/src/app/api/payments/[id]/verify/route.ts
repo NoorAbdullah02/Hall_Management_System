@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
-import { payments, users } from '@/db/schema';
+import { payments, users, monthlyBills } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { verifyPaymentSchema } from '@/lib/validations';
@@ -42,6 +42,14 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
                 })
                 .where(eq(payments.id, id))
                 .returning();
+
+            // If payment is verified, update the associated bill
+            if (status === 'verified' && existing[0].billId) {
+                await db
+                    .update(monthlyBills)
+                    .set({ isPaid: true })
+                    .where(eq(monthlyBills.id, existing[0].billId));
+            }
 
             // Send email to student
             const student = await db

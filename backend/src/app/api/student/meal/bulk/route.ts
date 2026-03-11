@@ -1,102 +1,101 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
 import { userMealStatus } from '@/db/schema';
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
-import { successResponse, errorResponse, serverErrorResponse } from '@/lib/responses';
+import { successResponse, validationErrorResponse, serverErrorResponse, errorResponse } from '@/lib/responses';
 import { v4 as uuidv4 } from 'uuid';
+import { z } from 'zod';
 
-// POST /api/student/meal/bulk - Bulk toggle meals for multiple dates
+const bulkToggleSchema = z.object({
+    dates: z.array(z.string()),
+    status: z.enum(['on', 'off']),
+});
+
 export async function POST(request: NextRequest) {
     return withRole(request, ['student', 'super_admin'], async (req, user) => {
         try {
             const body = await request.json();
-            const { dates, status } = body;
+            const parsed = bulkToggleSchema.safeParse(body);
 
-            if (!dates || !Array.isArray(dates) || dates.length === 0) {
-                return errorResponse('dates array is required', 400);
+            if (!parsed.success) {
+                return validationErrorResponse(parsed.error);
             }
 
-            if (!['on', 'off'].includes(status)) {
-                return errorResponse('status must be "on" or "off"', 400);
-            }
-
+            const { dates, status } = parsed.data;
             const now = new Date();
-            const deadline = new Date(now);
-            deadline.setHours(20, 30, 0, 0); // 8:30 PM deadline
+            const today = new Date(now);
+            today.setUTCHours(0, 0, 0, 0);
 
-            const tomorrow = new Date(now);
-            tomorrow.setDate(now.getDate() + 1);
-            tomorrow.setHours(0, 0, 0, 0);
+            const filteredDates = dates.map(d => {
+                const date = new Date(d);
+                date.setUTCHours(0, 0, 0, 0);
+                return date;
+            }).filter(date => {
+                // Cannot toggle past or today
+                return date.getTime() > today.getTime();
+            });
 
-            const results = [];
-            const errors = [];
+            if (filteredDates.length === 0) {
+                return errorResponse('No valid future dates provided', 400);
+            }
 
-            for (const dateStr of dates) {
-                const targetDate = new Date(dateStr);
-                targetDate.setHours(0, 0, 0, 0);
+            const results = await db.transaction(async (tx) => {
+                const txResults = [];
+                for (const targetDate of filteredDates) {
+                    // Deadline check for tomorrow
+                    const tomorrow = new Date(today);
+                    tomorrow.setDate(today.getUTCDate() + 1);
+                    if (targetDate.getTime() === tomorrow.getTime()) {
+                        const deadline = new Date(now);
+                        deadline.setUTCHours(14, 30, 0, 0); // 8:30 PM UTC+6
+                        if (now > deadline) continue;
+                    }
 
-                // Validate date is in the future
-                if (targetDate.getTime() < tomorrow.getTime()) {
-                    errors.push({ date: dateStr, error: 'Cannot toggle meals for today or past dates' });
-                    continue;
-                }
+                    const mealTypes = ['breakfast', 'lunch', 'dinner'] as const;
+                    for (const mType of mealTypes) {
+                        const existing = await tx
+                            .select()
+                            .from(userMealStatus)
+                            .where(and(
+                                eq(userMealStatus.studentId, user.userId),
+                                eq(userMealStatus.date, targetDate),
+                                eq(userMealStatus.mealType, mType)
+                            ))
+                            .limit(1);
 
-                // Check deadline for tomorrow
-                if (targetDate.getTime() === tomorrow.getTime() && now > deadline) {
-                    errors.push({ date: dateStr, error: 'Deadline passed for tomorrow (8:30 PM)' });
-                    continue;
-                }
-
-                const mealTypes: ('breakfast' | 'lunch' | 'dinner')[] = ['breakfast', 'lunch', 'dinner'];
-
-                for (const mType of mealTypes) {
-                    // Check if record exists
-                    const existing = await db
-                        .select()
-                        .from(userMealStatus)
-                        .where(and(
-                            eq(userMealStatus.studentId, user.userId),
-                            eq(userMealStatus.date, targetDate),
-                            eq(userMealStatus.mealType, mType)
-                        ))
-                        .limit(1);
-
-                    if (existing.length > 0) {
-                        // Skip if already scanned
-                        if (existing[0].isScanned) continue;
-
-                        await db
-                            .update(userMealStatus)
-                            .set({
-                                status,
-                                qrToken: status === 'on' ? (existing[0].qrToken || uuidv4()) : null,
-                                updatedAt: new Date(),
-                            })
-                            .where(eq(userMealStatus.id, existing[0].id));
-                    } else {
-                        await db
-                            .insert(userMealStatus)
-                            .values({
-                                studentId: user.userId,
-                                date: targetDate,
-                                mealType: mType,
-                                status,
-                                qrToken: status === 'on' ? uuidv4() : null,
-                            });
+                        if (existing.length > 0) {
+                            if (existing[0].isScanned) continue;
+                            const res = await tx
+                                .update(userMealStatus)
+                                .set({
+                                    status,
+                                    qrToken: status === 'on' ? (existing[0].qrToken || uuidv4()) : null,
+                                    updatedAt: new Date(),
+                                })
+                                .where(eq(userMealStatus.id, existing[0].id))
+                                .returning();
+                            txResults.push(res[0]);
+                        } else {
+                            const res = await tx
+                                .insert(userMealStatus)
+                                .values({
+                                    studentId: user.userId,
+                                    date: targetDate,
+                                    mealType: mType,
+                                    status,
+                                    qrToken: status === 'on' ? uuidv4() : null,
+                                })
+                                .returning();
+                            txResults.push(res[0]);
+                        }
                     }
                 }
-
-                results.push({ date: dateStr, status, success: true });
-            }
-
-            return successResponse({
-                message: `${results.length} dates updated to ${status}`,
-                results,
-                errors: errors.length > 0 ? errors : undefined,
+                return txResults;
             });
+
+            return successResponse({ count: results.length, status });
         } catch (error) {
-            console.error('Bulk meal toggle error:', error);
             return serverErrorResponse(error);
         }
     });

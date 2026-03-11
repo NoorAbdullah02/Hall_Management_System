@@ -44,6 +44,7 @@ export async function getUserById(userId: string) {
             profileImage: users.profileImage,
             isActive: users.isActive,
             mealDefaultStatus: users.mealDefaultStatus,
+            studentId: users.studentId, // Read from column
             createdAt: users.createdAt,
         })
         .from(users)
@@ -75,14 +76,35 @@ export async function getUserById(userId: string) {
     const user = result[0];
     const seat = seatInfo[0];
 
-    // Generate student ID if student role
-    const studentId = user.role === 'student'
-        ? `STU-${new Date(user.createdAt).getFullYear()}-${user.id.slice(0, 6).toUpperCase()}`
-        : null;
+    // Get hall correlation for admins
+    let hallId = seat?.hallId;
+    let hallName = seat?.hallName;
+
+    if (!hallId) {
+        if (user.role === 'hall_admin') {
+            const hall = await db.select().from(halls).where(eq(halls.createdBy, userId)).limit(1);
+            if (hall[0]) {
+                hallId = hall[0].id;
+                hallName = hall[0].name;
+            }
+        } else if (user.role === 'floor_admin') {
+            const floor = await db
+                .select({ hallId: halls.id, hallName: halls.name })
+                .from(floors)
+                .innerJoin(halls, eq(floors.hallId, halls.id))
+                .where(eq(floors.adminId, userId))
+                .limit(1);
+            if (floor[0]) {
+                hallId = floor[0].hallId;
+                hallName = floor[0].hallName;
+            }
+        }
+    }
 
     return {
         ...user,
-        studentId,
+        hallId,
+        hallName,
         seat: seat ? {
             id: seat.seatId,
             seatNumber: seat.seatNumber,
@@ -118,4 +140,15 @@ export function extractToken(authHeader: string | null): string | null {
         return null;
     }
     return authHeader.split(' ')[1];
+}
+
+export async function generateStudentId(): Promise<string> {
+    const year = new Date().getFullYear();
+    const [result] = await db
+        .select({ count: users.id })
+        .from(users)
+        .where(eq(users.role, 'student'));
+
+    const sequence = (Array.isArray(result) ? result.length : 1).toString().padStart(4, '0');
+    return `STU-${year}-${sequence}`;
 }

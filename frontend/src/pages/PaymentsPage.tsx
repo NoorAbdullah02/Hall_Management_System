@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, CreditCard, Loader2, CheckCircle, XCircle, Clock, Upload, CheckSquare, Square } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { paymentsAPI } from '@/lib/api';
+import { paymentsAPI, billingAPI } from '@/lib/api';
 import { useAuthStore, canVerifyPayments } from '@/store/authStore';
 import { formatDateTime, formatCurrency, getStatusBadgeColor } from '@/lib/utils';
 
@@ -143,7 +143,7 @@ export default function PaymentsPage() {
                         {isStudent ? 'Manage your bills and payments' : 'All payment and billing records'}
                     </p>
                 </div>
-                {isStudent && (
+                {isStudent ? (
                     <button
                         onClick={() => setIsCreateOpen(true)}
                         className="btn-primary flex items-center gap-2 w-fit"
@@ -151,6 +151,26 @@ export default function PaymentsPage() {
                         <Plus className="w-5 h-5" />
                         New Payment
                     </button>
+                ) : (
+                    <div className="flex gap-3">
+                        <button
+                            onClick={() => {
+                                const month = months[new Date().getMonth()];
+                                const year = new Date().getFullYear();
+                                if (window.confirm(`Generate bills for ${month} ${year}? This will overwrite existing unverified bills.`)) {
+                                    billingAPI.generateBills(month, year)
+                                        .then(() => {
+                                            toast.success('Bills generation started successfully');
+                                            queryClient.invalidateQueries({ queryKey: ['payments'] });
+                                        })
+                                        .catch((err: any) => toast.error(err.response?.data?.error || 'Failed to generate bills'));
+                                }
+                            }}
+                            className="px-4 py-2 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-lg font-bold text-sm shadow-lg shadow-orange-500/20 hover:scale-105 transition-all"
+                        >
+                            Generate Monthly Bills
+                        </button>
+                    </div>
                 )}
             </div>
 

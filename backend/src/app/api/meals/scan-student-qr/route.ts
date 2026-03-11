@@ -15,30 +15,43 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ error: 'QR data is required' }, { status: 400 });
             }
 
-            // Parse QR data
             let parsedData;
+            let tokenToVerify = '';
+
             try {
+                // Try parsing as JSON (standard QR format)
                 parsedData = JSON.parse(qrData);
+                tokenToVerify = parsedData.token;
             } catch (error) {
-                return NextResponse.json({ error: 'Invalid QR code format' }, { status: 400 });
+                // Fallback: If not JSON, treat the whole string as a manual token
+                tokenToVerify = qrData.trim().toUpperCase();
             }
 
-            const { token, studentId, mealStatusId, mealType, date } = parsedData;
-
-            if (!token || !studentId || !mealStatusId) {
-                return NextResponse.json({ error: 'Invalid QR code data' }, { status: 400 });
+            if (!tokenToVerify) {
+                return NextResponse.json({ error: 'Invalid token or QR data' }, { status: 400 });
             }
 
-            // Find QR record by token
-            const [qrRecord] = await db
+            // Find QR record by token (case-insensitive for manual entry)
+            let [qrRecord] = await db
                 .select()
                 .from(studentMealQr)
-                .where(eq(studentMealQr.qrToken, token))
+                .where(eq(studentMealQr.qrToken, tokenToVerify))
                 .limit(1);
 
+            // If not found, try uppercase variation for manual entry tolerance
             if (!qrRecord) {
-                return NextResponse.json({ error: 'QR code not found or invalid' }, { status: 404 });
+                [qrRecord] = await db
+                    .select()
+                    .from(studentMealQr)
+                    .where(eq(studentMealQr.qrToken, tokenToVerify.toUpperCase()))
+                    .limit(1);
             }
+
+            if (!qrRecord) {
+                return NextResponse.json({ error: 'Meal token not found or invalid' }, { status: 404 });
+            }
+
+            const { studentId, mealStatusId } = qrRecord;
 
             // Check if QR is already used
             if (qrRecord.isUsed) {
@@ -72,6 +85,9 @@ export async function POST(req: NextRequest) {
             if (!mealStatus) {
                 return NextResponse.json({ error: 'Meal status not found' }, { status: 404 });
             }
+
+            const mealTypeToUse = mealStatus.mealType;
+            const mealDateToUse = mealStatus.date;
 
             // Check if meal is already scanned
             if (mealStatus.isScanned) {
@@ -121,7 +137,7 @@ export async function POST(req: NextRequest) {
 
             // Send confirmation email to student
             try {
-                const emailData = mealScanConfirmationEmail(student.name, mealType, new Date(date).toLocaleDateString());
+                const emailData = mealScanConfirmationEmail(student.name, mealTypeToUse, new Date(mealDateToUse).toLocaleDateString());
                 await sendEmail({
                     to: student.email,
                     ...emailData
@@ -139,8 +155,8 @@ export async function POST(req: NextRequest) {
                     name: student.name,
                 },
                 meal: {
-                    type: mealType,
-                    date: date,
+                    type: mealTypeToUse,
+                    date: mealDateToUse,
                 },
                 scannedAt: now,
             });
@@ -157,7 +173,7 @@ export async function GET(req: NextRequest) {
     return withRole(req, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin'], async (req, user) => {
         try {
             const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            today.setUTCHours(0, 0, 0, 0);
 
             // Get scan counts by meal type for today
             const scannedMeals = await db

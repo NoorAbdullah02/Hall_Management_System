@@ -55,23 +55,31 @@ export const assignSeatSchema = z.object({
 });
 
 // ============ MEAL SCHEMAS ============
-export const createMealMenuSchema = z.object({
-    hallId: z.string().uuid('Invalid hall ID'),
-    date: z.string().datetime(),
-    mealType: z.enum(['breakfast', 'lunch', 'dinner']),
-    items: z.array(z.string()),
-});
 
 export const createMealScheduleSchema = z.object({
     hallId: z.string().uuid('Invalid hall ID'),
     date: z.coerce.date(),
     mealType: z.enum(['breakfast', 'lunch', 'dinner']),
-    menuItems: z.array(z.string()).min(1, 'At least one menu item is required'),
+    menuItems: z.array(z.string()), // Removed min(1) to allow clearing menus
     description: z.string().optional(),
     calories: z.number().int().optional(),
     isVegetarian: z.boolean().default(false),
     isSpecial: z.boolean().default(false),
     mealCost: z.number().int().min(0).optional(),
+});
+
+export const bulkMealScheduleSchema = z.object({
+    hallId: z.string().uuid('Invalid hall ID'),
+    schedules: z.array(z.object({
+        date: z.coerce.date(),
+        mealType: z.enum(['breakfast', 'lunch', 'dinner']),
+        menuItems: z.array(z.string()),
+        description: z.string().optional(),
+        calories: z.number().int().optional(),
+        isVegetarian: z.boolean().default(false),
+        isSpecial: z.boolean().default(false),
+        mealCost: z.number().int().min(0).optional(),
+    })).min(1),
 });
 
 export const generateMealQrSchema = z.object({
@@ -91,6 +99,13 @@ export const mealConfigSchema = z.object({
     breakfastCost: z.number().int().nonnegative(),
     lunchCost: z.number().int().nonnegative(),
     dinnerCost: z.number().int().nonnegative(),
+    breakfastStartTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
+    breakfastEndTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
+    lunchStartTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
+    lunchEndTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
+    dinnerStartTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
+    dinnerEndTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
+    toggleDeadlineTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid time format (HH:mm)'),
     hallCharge: z.number().int().nonnegative(),
     otherCharges: z.record(z.number().int().nonnegative()).default({}),
 });
@@ -105,7 +120,7 @@ export const dailyMealCostSchema = z.object({
 
 export const toggleMealSchema = z.object({
     date: z.coerce.date(),
-    mealType: z.enum(['breakfast', 'lunch', 'dinner']).optional(),
+    mealType: z.enum(['breakfast', 'lunch', 'dinner']),
     status: z.enum(['on', 'off']),
 });
 
@@ -119,7 +134,7 @@ export const createComplaintSchema = z.object({
     title: z.string().min(5, 'Title must be at least 5 characters'),
     description: z.string().min(10, 'Description must be at least 10 characters'),
     category: z.string().optional(),
-    priority: z.enum(['low', 'medium', 'high']).default('medium'),
+    priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
 });
 
 export const updateComplaintSchema = z.object({

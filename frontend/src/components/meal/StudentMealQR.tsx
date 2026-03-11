@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import QRCode from 'react-qr-code';
 import { Clock, CheckCircle2, XCircle, RefreshCw, Calendar } from 'lucide-react';
 import { mealsAPI } from '@/lib/api';
+import toast from 'react-hot-toast';
 
 interface MealQRData {
     qrCode: string;
@@ -26,10 +26,22 @@ interface MealStatusData {
         expiresAt: string;
         isExpired: boolean;
     };
+    activeMeal?: {
+        type: string;
+        displayName: string;
+        minutesRemaining: number;
+        timeWindow: string;
+    };
+    nextMeal?: {
+        type: string;
+        displayName: string;
+        startsIn: number;
+        timeWindow: string;
+    };
 }
 
 export default function StudentMealQR() {
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+    const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD format in local time
     const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
     const [qrData, setQrData] = useState<MealQRData | null>(null);
     const [mealStatus, setMealStatus] = useState<MealStatusData | null>(null);
@@ -47,6 +59,16 @@ export default function StudentMealQR() {
     useEffect(() => {
         fetchMealStatus();
     }, [selectedDate, selectedMeal]);
+
+    // Track if we've auto-selected the active meal on mount
+    const [hasAutoSelected, setHasAutoSelected] = useState(false);
+
+    useEffect(() => {
+        if (!hasAutoSelected && mealStatus?.activeMeal) {
+            setSelectedMeal(mealStatus.activeMeal.type as any);
+            setHasAutoSelected(true);
+        }
+    }, [mealStatus, hasAutoSelected]);
 
     // Update countdown timer
     useEffect(() => {
@@ -105,7 +127,11 @@ export default function StudentMealQR() {
             });
 
             const data = res.data;
-            setQrData(data);
+            if (data.success && data.data) {
+                setQrData(data.data);
+            } else {
+                setQrData(data); // Fallback for unexpected structure
+            }
             setError(null);
             // Refresh status to show new state
             fetchMealStatus();
@@ -115,6 +141,12 @@ export default function StudentMealQR() {
         } finally {
             setLoading(false);
         }
+    };
+
+    const formatMinutes = (minutes: number) => {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return h > 0 ? `${h}h ${m}m` : `${m}m`;
     };
 
     const handleRefresh = () => {
@@ -208,8 +240,32 @@ export default function StudentMealQR() {
                     >
                         <div className="text-center space-y-6">
                             {/* QR Code */}
-                            <div className="inline-block p-6 bg-white rounded-2xl shadow-lg">
+                            <div className="inline-block p-6 bg-white rounded-2xl shadow-lg relative group">
                                 <img src={qrData.qrCode} alt="Meal QR Code" className="w-64 h-64" />
+                                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-2xl">
+                                    <p className="text-white text-sm font-medium">Scan to collect meal</p>
+                                </div>
+                            </div>
+
+                            {/* Manual Token Display */}
+                            <div className="space-y-2">
+                                <p className="text-xs text-gray-400 uppercase tracking-widest font-bold">Manual Collection Token</p>
+                                <div className="flex items-center justify-center gap-2">
+                                    <div className="px-6 py-3 bg-white/5 border border-white/20 rounded-xl text-2xl font-mono font-bold text-white tracking-widest">
+                                        {qrData.qrToken}
+                                    </div>
+                                    <button
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(qrData.qrToken);
+                                            toast.success('Token copied to clipboard!');
+                                        }}
+                                        className="p-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-cyan-400 transition-all active:scale-95"
+                                        title="Copy Token"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                                    </button>
+                                </div>
+                                <p className="text-[10px] text-gray-500 italic">One-time use only. Give this code to admin if QR scanning fails.</p>
                             </div>
 
                             {/* Timer */}
@@ -287,8 +343,8 @@ export default function StudentMealQR() {
                                 </p>
                                 <button
                                     onClick={generateQR}
-                                    disabled={loading}
-                                    className="px-8 py-3 bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-600 hover:to-purple-600 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled={loading || (mealStatus?.activeMeal?.type !== selectedMeal)}
+                                    className="px-8 py-3 bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-600 hover:to-purple-600 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:grayscale disabled:cursor-not-allowed"
                                 >
                                     {loading ? (
                                         <>
@@ -299,11 +355,22 @@ export default function StudentMealQR() {
                                         'Generate QR Code'
                                     )}
                                 </button>
+                                {mealStatus?.activeMeal && mealStatus.activeMeal.type !== selectedMeal && (
+                                    <p className="text-sm text-orange-400 mt-2">
+                                        You can only generate tokens for {mealStatus.activeMeal.displayName} right now.
+                                    </p>
+                                )}
+                                {!mealStatus?.activeMeal && (
+                                    <p className="text-sm text-gray-400 mt-2">
+                                        Outside meal hours. Next meal: {mealStatus?.nextMeal?.displayName} starts in {formatMinutes(mealStatus?.nextMeal?.startsIn || 0)}.
+                                    </p>
+                                )}
                             </div>
                         )}
                     </motion.div>
                 )}
             </AnimatePresence>
+
 
             {/* Instructions */}
             <div className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-2xl p-6">

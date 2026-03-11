@@ -61,6 +61,9 @@ export async function withAuth(
         );
     }
 
+    // Update payload with current role from database to handle role changes
+    payload.role = user.role;
+
     return handler(request as AuthenticatedRequest, payload);
 }
 

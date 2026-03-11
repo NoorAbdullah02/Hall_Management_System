@@ -114,42 +114,42 @@ export default function RealTimeDashboard() {
                 {/* Hall Status */}
                 <MetricCard
                     title="Hall Occupancy"
-                    value={`${metrics?.hallStatus.occupancyRate}%`}
-                    subtitle={`${metrics?.hallStatus.occupiedSeats}/${metrics?.hallStatus.occupiedSeats + metrics?.hallStatus.vacantSeats} seats`}
+                    value={`${metrics?.hallStatus?.occupancyRate ?? 0}%`}
+                    subtitle={`${metrics?.hallStatus?.occupiedSeats ?? 0}/${(metrics?.hallStatus?.occupiedSeats ?? 0) + (metrics?.hallStatus?.vacantSeats ?? 0)} seats`}
                     icon={Building2}
                     color="cyan"
-                    trend={metrics?.hallStatus.occupancyRate > 85 ? 'up' : 'stable'}
+                    trend={(metrics?.hallStatus?.occupancyRate ?? 0) > 85 ? 'up' : 'stable'}
                 />
 
                 {/* Meal Usage */}
                 <MetricCard
                     title="Meal Usage Today"
-                    value={`${metrics?.mealUsage.mealsScannedToday}/${metrics?.mealUsage.mealsOnToday}`}
-                    subtitle={`${metrics?.mealUsage.utilizationRate}% utilized`}
+                    value={`${metrics?.mealUsage?.mealsScannedToday ?? 0}/${metrics?.mealUsage?.mealsOnToday ?? 0}`}
+                    subtitle={`${metrics?.mealUsage?.utilizationRate ?? 0}% utilized`}
                     icon={UtensilsCrossed}
                     color="green"
-                    trend={metrics?.mealUsage.utilizationRate > 80 ? 'up' : 'down'}
+                    trend={(metrics?.mealUsage?.utilizationRate ?? 0) > 80 ? 'up' : 'down'}
                 />
 
                 {/* Pending Complaints */}
                 <MetricCard
                     title="Pending Complaints"
-                    value={metrics?.complaints.pending || 0}
-                    subtitle={`${metrics?.complaints.urgentCount} urgent`}
+                    value={metrics?.complaints?.pending || 0}
+                    subtitle={`${metrics?.complaints?.urgentCount ?? 0} urgent`}
                     icon={AlertCircle}
                     color="orange"
-                    trend={metrics?.complaints.pending > 10 ? 'up' : 'down'}
-                    alert={metrics?.complaints.pending > 20}
+                    trend={(metrics?.complaints?.pending ?? 0) > 10 ? 'up' : 'down'}
+                    alert={(metrics?.complaints?.pending ?? 0) > 20}
                 />
 
                 {/* Pending Payments */}
                 <MetricCard
                     title="Payment Collection"
-                    value={`${metrics?.payments.collectionRate}%`}
-                    subtitle={`৳${metrics?.payments.outstanding.toLocaleString()} pending`}
+                    value={`${metrics?.payments?.collectionRate ?? 0}%`}
+                    subtitle={`৳${(metrics?.payments?.outstanding ?? 0).toLocaleString()} pending`}
                     icon={CreditCard}
                     color="purple"
-                    trend={metrics?.payments.collectionRate > 80 ? 'up' : 'down'}
+                    trend={(metrics?.payments?.collectionRate ?? 0) > 80 ? 'up' : 'down'}
                 />
             </div>
 
@@ -161,35 +161,35 @@ export default function RealTimeDashboard() {
                         System Health Status
                     </h2>
                     <div
-                        className={`px-4 py-2 rounded-full font-semibold ${metrics?.systemHealth.status === 'excellent'
+                        className={`px-4 py-2 rounded-full font-semibold ${(metrics?.systemHealth?.status ?? '') === 'excellent'
                             ? 'bg-green-500/20 text-green-400'
-                            : metrics?.systemHealth.status === 'good'
+                            : (metrics?.systemHealth?.status ?? '') === 'good'
                                 ? 'bg-cyan-500/20 text-cyan-400'
                                 : 'bg-orange-500/20 text-orange-400'
                             }`}
                     >
-                        {metrics?.systemHealth.status.toUpperCase()}
+                        {(metrics?.systemHealth?.status ?? 'UNKNOWN').toUpperCase()}
                     </div>
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <HealthMetric
                         label="Overall Score"
-                        value={`${metrics?.systemHealth.overallScore}/100`}
+                        value={`${metrics?.systemHealth?.overallScore ?? 0}/100`}
                         icon={CheckCircle2}
-                        healthy={metrics?.systemHealth.overallScore > 80}
+                        healthy={(metrics?.systemHealth?.overallScore ?? 0) > 80}
                     />
                     <HealthMetric
                         label="Uptime"
-                        value={formatUptime(metrics?.systemHealth.uptime || 0)}
+                        value={formatUptime(metrics?.systemHealth?.uptime || 0)}
                         icon={Activity}
                         healthy={true}
                     />
                     <HealthMetric
                         label="Memory Usage"
-                        value={`${metrics?.systemHealth.memoryUsage.toFixed(1)} MB`}
+                        value={`${(metrics?.systemHealth?.memoryUsage ?? 0).toFixed(1)} MB`}
                         icon={Activity}
-                        healthy={metrics?.systemHealth.memoryUsage < 500}
+                        healthy={(metrics?.systemHealth?.memoryUsage ?? 0) < 500}
                     />
                     <HealthMetric
                         label="Database"
@@ -246,7 +246,7 @@ export default function RealTimeDashboard() {
                 <div className="glass-card p-6">
                     <h3 className="text-lg font-semibold text-white mb-4">Meal Usage Breakdown</h3>
                     <div className="space-y-3">
-                        {Object.entries(metrics?.mealUsage.byType || {}).map(([meal, data]: any) => (
+                        {Object.entries(metrics?.mealUsage?.byType || {}).map(([meal, data]: any) => (
                             <div key={meal} className="space-y-1">
                                 <div className="flex justify-between text-sm">
                                     <span className="text-gray-400 capitalize">{meal}</span>
@@ -274,7 +274,7 @@ export default function RealTimeDashboard() {
                 <div className="glass-card p-6">
                     <h3 className="text-lg font-semibold text-white mb-4">Complaint Status</h3>
                     <div className="space-y-3">
-                        {Object.entries(metrics?.complaints.byStatus || {}).map(([status, count]: any) => (
+                        {Object.entries(metrics?.complaints?.byStatus || {}).map(([status, count]: any) => (
                             <div key={status} className="flex items-center justify-between p-3 bg-white/5 rounded-lg">
                                 <span className="text-gray-400 capitalize">{status.replace('_', ' ')}</span>
                                 <span className="text-white font-semibold text-lg">{count}</span>

@@ -5,14 +5,14 @@ import { Users, Trash2, Search, Loader2, UserX, UserCheck, Upload, X, FileText, 
 import toast from 'react-hot-toast';
 import { usersAPI } from '@/lib/api';
 import { useAuthStore, isSuperAdmin } from '@/store/authStore';
-import { formatDate, getRoleDisplayName, getRoleBadgeColor, getInitials } from '@/lib/utils';
+import { formatDate, getRoleDisplayName, getRoleBadgeColor, getInitials, formatLocalDate } from '@/lib/utils';
 
 export default function UsersPage() {
     const { user } = useAuthStore();
     const queryClient = useQueryClient();
     const [roleFilter, setRoleFilter] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
-    const [dateFilter, setDateFilter] = useState(new Date().toISOString().split('T')[0]);
+    const [dateFilter, setDateFilter] = useState(formatLocalDate(new Date()));
     const [isImportOpen, setIsImportOpen] = useState(false);
 
     const { data, isLoading } = useQuery({

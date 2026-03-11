@@ -7,9 +7,10 @@ import {
     Users as UsersIcon,
     MessageSquareWarning,
     CreditCard,
+    Zap,
+    ZapOff
 } from 'lucide-react';
 import { useAuthStore, isAdmin } from '@/store/authStore';
-import { hallsAPI, floorsAPI, roomsAPI, usersAPI, complaintsAPI, paymentsAPI } from '@/lib/api';
 import { getRoleDisplayName } from '@/lib/utils';
 
 // Dashboard role-specific components
@@ -17,88 +18,75 @@ import StudentDashboard from '@/components/dashboard/StudentDashboard';
 import MealAdminDashboard from '@/components/dashboard/MealAdminDashboard';
 import HallAdminDashboard from '@/components/dashboard/HallAdminDashboard';
 import SuperAdminDashboard from '@/components/dashboard/SuperAdminDashboard';
+import FinancialOverview from '@/components/admin/FinancialOverview';
+import { dashboardAPI } from '@/lib/api';
 
 export default function Dashboard() {
     const { user } = useAuthStore();
     const isUserAdmin = user && isAdmin(user.role);
 
-    // Fetch stats for admins
-    const { data: halls } = useQuery({
-        queryKey: ['halls'],
-        queryFn: () => hallsAPI.getAll(),
-        enabled: !!isUserAdmin,
+    const { data: metricsResult } = useQuery({
+        queryKey: ['dashboard-metrics'],
+        queryFn: () => dashboardAPI.getMetrics(),
     });
-
-    const { data: floors } = useQuery({
-        queryKey: ['floors'],
-        queryFn: () => floorsAPI.getAll(),
-        enabled: !!isUserAdmin,
-    });
-
-    const { data: rooms } = useQuery({
-        queryKey: ['rooms'],
-        queryFn: () => roomsAPI.getAll(),
-        enabled: !!isUserAdmin,
-    });
-
-    const { data: usersQueryResult } = useQuery({
-        queryKey: ['users'],
-        queryFn: () => usersAPI.getAll(),
-        enabled: !!isUserAdmin,
-    });
-
-    const { data: complaints } = useQuery({
-        queryKey: ['complaints'],
-        queryFn: () => complaintsAPI.getAll(),
-    });
-
-    const { data: payments } = useQuery({
-        queryKey: ['payments'],
-        queryFn: () => paymentsAPI.getAll(),
-    });
+    const metrics = metricsResult?.data?.data;
 
     const stats = [
         {
             label: 'Total Halls',
-            value: halls?.data?.data?.halls?.length || 0,
+            value: metrics?.hallStatus?.totalHalls || 0,
             icon: Building2,
             color: 'from-cyan-500 to-blue-600',
             visible: !!isUserAdmin,
         },
         {
             label: 'Total Floors',
-            value: floors?.data?.data?.floors?.length || 0,
+            value: metrics?.hallStatus?.totalFloors || 0,
             icon: Layers,
             color: 'from-purple-500 to-pink-600',
             visible: !!isUserAdmin,
         },
         {
             label: 'Total Rooms',
-            value: rooms?.data?.data?.rooms?.length || 0,
+            value: metrics?.hallStatus?.totalRooms || 0,
             icon: DoorOpen,
             color: 'from-green-500 to-emerald-600',
             visible: !!isUserAdmin,
         },
         {
             label: 'Total Users',
-            value: usersQueryResult?.data?.data?.users?.length || 0,
+            value: metrics?.totalUsers || 0,
             icon: UsersIcon,
             color: 'from-orange-500 to-red-600',
             visible: !!isUserAdmin,
         },
         {
             label: 'Active Complaints',
-            value: complaints?.data?.data?.complaints?.filter((c: any) => c.status !== 'resolved')?.length || 0,
+            value: metrics?.activeComplaints || 0,
             icon: MessageSquareWarning,
             color: 'from-yellow-500 to-orange-600',
             visible: true,
         },
         {
             label: 'Pending Payments',
-            value: payments?.data?.data?.payments?.filter((p: any) => p.status === 'pending')?.length || 0,
+            value: metrics?.pendingPayments || 0,
             icon: CreditCard,
             color: 'from-pink-500 to-rose-600',
             visible: true,
+        },
+        {
+            label: 'Meals ON (Today)',
+            value: metrics?.mealUsage?.mealsOnToday || 0,
+            icon: Zap,
+            color: 'from-emerald-400 to-teal-500',
+            visible: !!isUserAdmin,
+        },
+        {
+            label: 'Meals OFF (Today)',
+            value: metrics?.mealUsage?.mealsOffToday || 0,
+            icon: ZapOff,
+            color: 'from-rose-400 to-orange-500',
+            visible: !!isUserAdmin,
         },
     ].filter(s => s.visible);
 
@@ -164,6 +152,12 @@ export default function Dashboard() {
                 transition={{ delay: 0.3 }}
                 className="pt-6"
             >
+                {isUserAdmin && metrics?.payments && (
+                    <div className="mb-8">
+                        <FinancialOverview data={metrics.payments} />
+                    </div>
+                )}
+
                 {user?.role === 'student' && <StudentDashboard />}
                 {user?.role === 'meal_admin' && <MealAdminDashboard />}
                 {user?.role === 'hall_admin' && <HallAdminDashboard />}

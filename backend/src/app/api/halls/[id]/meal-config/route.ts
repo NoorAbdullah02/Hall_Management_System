@@ -48,7 +48,14 @@ export async function POST(
                 return validationErrorResponse(parsed.error);
             }
 
-            const { breakfastCost, lunchCost, dinnerCost, hallCharge, otherCharges } = parsed.data;
+            const {
+                breakfastCost, lunchCost, dinnerCost,
+                breakfastStartTime, breakfastEndTime,
+                lunchStartTime, lunchEndTime,
+                dinnerStartTime, dinnerEndTime,
+                toggleDeadlineTime,
+                hallCharge, otherCharges
+            } = parsed.data;
 
             // Check if hall exists
             const hall = await db.select().from(halls).where(eq(halls.id, hallId)).limit(1);
@@ -68,11 +75,12 @@ export async function POST(
                 result = await db
                     .update(mealConfigs)
                     .set({
-                        breakfastCost,
-                        lunchCost,
-                        dinnerCost,
-                        hallCharge,
-                        otherCharges,
+                        breakfastCost, lunchCost, dinnerCost,
+                        breakfastStartTime, breakfastEndTime,
+                        lunchStartTime, lunchEndTime,
+                        dinnerStartTime, dinnerEndTime,
+                        toggleDeadlineTime,
+                        hallCharge, otherCharges,
                         updatedBy: user.userId,
                         updatedAt: new Date(),
                     })
@@ -83,11 +91,12 @@ export async function POST(
                     .insert(mealConfigs)
                     .values({
                         hallId,
-                        breakfastCost,
-                        lunchCost,
-                        dinnerCost,
-                        hallCharge,
-                        otherCharges,
+                        breakfastCost, lunchCost, dinnerCost,
+                        breakfastStartTime, breakfastEndTime,
+                        lunchStartTime, lunchEndTime,
+                        dinnerStartTime, dinnerEndTime,
+                        toggleDeadlineTime,
+                        hallCharge, otherCharges,
                         updatedBy: user.userId,
                     })
                     .returning();

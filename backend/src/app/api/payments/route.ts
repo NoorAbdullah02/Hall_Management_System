@@ -31,22 +31,32 @@ export async function GET(request: NextRequest) {
                 .where(user.role === 'student' ? eq(payments.studentId, user.userId) : undefined)
                 .orderBy(desc(payments.createdAt));
 
-            // Get receipts for each payment (many-to-one, so join would duplicate payment rows or require json_agg)
-            // Keeping this part for now but optimized for students
-            const paymentsWithDetails = await Promise.all(
-                allPayments.map(async (payment) => {
-                    const receiptList = await db
-                        .select({ id: receipts.id, imageUrl: receipts.imageUrl })
-                        .from(receipts)
-                        .where(eq(receipts.paymentId, payment.id));
+            // Get all payment IDs
+            const paymentIds = allPayments.map((p) => p.id);
 
-                    return {
-                        ...payment,
-                        student: { id: payment.studentId, name: payment.studentName, email: payment.studentEmail },
-                        receipts: receiptList,
-                    };
-                })
-            );
+            // Fetch all receipts for these payments in one query
+            const allReceipts = paymentIds.length > 0
+                ? await db
+                    .select({ id: receipts.id, imageUrl: receipts.imageUrl, paymentId: receipts.paymentId })
+                    .from(receipts)
+                    .where(sql`${receipts.paymentId} IN ${paymentIds}`)
+                : [];
+
+            // Group receipts by paymentId
+            const receiptsByPaymentId: Record<string, { id: string; imageUrl: string }[]> = {};
+            allReceipts.forEach((r) => {
+                if (!receiptsByPaymentId[r.paymentId!]) {
+                    receiptsByPaymentId[r.paymentId!] = [];
+                }
+                receiptsByPaymentId[r.paymentId!].push({ id: r.id, imageUrl: r.imageUrl });
+            });
+
+            // Map receipts back to payments
+            const paymentsWithDetails = allPayments.map((payment) => ({
+                ...payment,
+                student: { id: payment.studentId, name: payment.studentName, email: payment.studentEmail },
+                receipts: receiptsByPaymentId[payment.id] || [],
+            }));
 
             return successResponse({ payments: paymentsWithDetails });
         } catch (error) {

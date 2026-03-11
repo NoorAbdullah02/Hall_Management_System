@@ -13,6 +13,7 @@ export interface User {
     profileImage?: string;
     phone?: string;
     studentId?: string;
+    hallId?: string;
     seat?: {
         seatNumber: number;
         room: { roomNumber: string };

@@ -3,7 +3,7 @@ import { db } from '@/db';
 import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { loginSchema } from '@/lib/validations';
-import { verifyPassword, generateToken } from '@/lib/auth';
+import { verifyPassword, generateToken, getUserById } from '@/lib/auth';
 import { successResponse, errorResponse, validationErrorResponse, serverErrorResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
 
@@ -54,15 +54,11 @@ export async function POST(request: NextRequest) {
         const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
         await audit.login(foundUser.id, ip);
 
+        const fullUser = await getUserById(foundUser.id);
+
         return successResponse({
             token,
-            user: {
-                id: foundUser.id,
-                email: foundUser.email,
-                name: foundUser.name,
-                role: foundUser.role,
-                profileImage: foundUser.profileImage,
-            },
+            user: fullUser,
         });
     } catch (error) {
         return serverErrorResponse(error);

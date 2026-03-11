@@ -43,6 +43,7 @@ export const users = pgTable('users', {
     phone: text('phone'),
     role: roleEnum('role').notNull().default('student'),
     profileImage: text('profile_image'),
+    studentId: text('student_id').unique(),
     mealDefaultStatus: mealStatusEnum('meal_default_status').default('on').notNull(),
     isActive: boolean('is_active').default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -93,16 +94,6 @@ export const seats = pgTable('seats', {
     createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-// ============ MEAL MENUS ============
-export const mealMenus = pgTable('meal_menus', {
-    id: uuid('id').defaultRandom().primaryKey(),
-    hallId: uuid('hall_id').references(() => halls.id, { onDelete: 'cascade' }).notNull(),
-    date: timestamp('date').notNull(),
-    mealType: mealTypeEnum('meal_type').notNull(),
-    items: jsonb('items').$type<string[]>().default([]),
-    createdBy: uuid('created_by').references(() => users.id),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-});
 
 // ============ MEAL CONFIGURATIONS ============
 export const mealConfigs = pgTable('meal_configs', {
@@ -111,6 +102,13 @@ export const mealConfigs = pgTable('meal_configs', {
     breakfastCost: integer('breakfast_cost').default(0).notNull(),
     lunchCost: integer('lunch_cost').default(0).notNull(),
     dinnerCost: integer('dinner_cost').default(0).notNull(),
+    breakfastStartTime: text('breakfast_start_time').default('07:30').notNull(),
+    breakfastEndTime: text('breakfast_end_time').default('09:30').notNull(),
+    lunchStartTime: text('lunch_start_time').default('13:00').notNull(),
+    lunchEndTime: text('lunch_end_time').default('14:30').notNull(),
+    dinnerStartTime: text('dinner_start_time').default('20:00').notNull(),
+    dinnerEndTime: text('dinner_end_time').default('21:30').notNull(),
+    toggleDeadlineTime: text('toggle_deadline_time').default('20:30').notNull(), // Previous night's deadline
     hallCharge: integer('hall_charge').default(0).notNull(), // Monthly base hall cost
     otherCharges: jsonb('other_charges').default({}).notNull(), // { "internet": 500, "laundry": 200 }
     updatedBy: uuid('updated_by').references(() => users.id),
@@ -358,7 +356,6 @@ export const usersRelations = relations(users, ({ many, one }) => ({
 
 export const hallsRelations = relations(halls, ({ many, one }) => ({
     floors: many(floors),
-    mealMenus: many(mealMenus),
     mealQr: many(mealQr),
     notices: many(notices),
     createdByUser: one(users, { fields: [halls.createdBy], references: [users.id] }),

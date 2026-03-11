@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Loader2, Users, Building2, Layers, DoorOpen, MessageSquareWarning } from 'lucide-react';
@@ -16,7 +16,6 @@ export default function CommandSearch({ open, onClose }: CommandSearchProps) {
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<Record<string, any[]>>({});
     const [loading, setLoading] = useState(false);
-    const [selectedIndex, setSelectedIndex] = useState(0);
 
     // Keyboard shortcut to open
     useEffect(() => {
@@ -165,7 +164,7 @@ export default function CommandSearch({ open, onClose }: CommandSearchProps) {
                                                 <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">
                                                     {type}
                                                 </div>
-                                                {items.map((item, index) => {
+                                                {items.map((item) => {
                                                     const Icon = getIcon(type);
                                                     return (
                                                         <button

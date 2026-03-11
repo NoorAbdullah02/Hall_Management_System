@@ -41,10 +41,14 @@ export function forbiddenResponse(message = 'Access denied') {
     );
 }
 
-export function serverErrorResponse(error: unknown) {
+export function serverErrorResponse(error: any) {
     console.error('Server error:', error);
     return NextResponse.json(
-        { success: false, error: 'Internal server error' },
+        {
+            success: false,
+            error: error.message || 'Internal server error',
+            details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+        },
         { status: 500 }
     );
 }

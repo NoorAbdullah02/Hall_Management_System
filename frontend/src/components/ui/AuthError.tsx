@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { AlertTriangle, ShieldAlert, Lock } from 'lucide-react';
+import { ShieldAlert, Lock } from 'lucide-react';
 
 interface AuthErrorProps {
     message?: string;

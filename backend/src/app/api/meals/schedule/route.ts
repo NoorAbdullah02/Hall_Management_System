@@ -15,30 +15,44 @@ export async function GET(request: NextRequest) {
         const endDate = searchParams.get('endDate');
         const hallId = searchParams.get('hallId');
 
-        let query = db.select().from(mealSchedules);
+        console.log('Fetching meal schedules with params:', { startDate, endDate, hallId });
+
         const conditions = [];
 
-        if (hallId) conditions.push(eq(mealSchedules.hallId, hallId));
+        if (hallId) {
+            conditions.push(eq(mealSchedules.hallId, hallId));
+        }
 
         if (startDate) {
-            conditions.push(gte(mealSchedules.date, new Date(startDate)));
+            const date = new Date(startDate);
+            date.setUTCHours(0, 0, 0, 0);
+            conditions.push(gte(mealSchedules.date, date));
         } else {
             // Default to today and future
             const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            today.setUTCHours(0, 0, 0, 0);
             conditions.push(gte(mealSchedules.date, today));
         }
 
         if (endDate) {
-            conditions.push(lte(mealSchedules.date, new Date(endDate)));
+            const date = new Date(endDate);
+            // Include entire end day
+            date.setUTCHours(23, 59, 59, 999);
+            conditions.push(lte(mealSchedules.date, date));
+        }
+
+        let query = db.select().from(mealSchedules).$dynamic();
+
+        if (conditions.length > 0) {
+            query = query.where(and(...conditions));
         }
 
         const schedules = await query
-            .where(and(...conditions))
             .orderBy(mealSchedules.date, desc(mealSchedules.createdAt));
 
         return successResponse({ schedules });
-    } catch (error) {
+    } catch (error: any) {
+        console.error('Error in GET /api/meals/schedule:', error);
         return serverErrorResponse(error);
     }
 }
@@ -48,13 +62,21 @@ export async function POST(request: NextRequest) {
     return withRole(request, ['super_admin', 'hall_admin', 'meal_admin'], async (req, user) => {
         try {
             const body = await request.json();
+            console.log('Creating/Updating meal schedule:', body);
 
             const parsed = createMealScheduleSchema.safeParse(body);
             if (!parsed.success) {
+                console.warn('Validation failed for meal schedule:', parsed.error.format());
                 return validationErrorResponse(parsed.error);
             }
 
-            const { hallId, date, mealType, menuItems, description, calories, isVegetarian, isSpecial, mealCost } = parsed.data;
+            const { hallId, date: rawDate, mealType, menuItems, description, calories, isVegetarian, isSpecial, mealCost } = parsed.data;
+
+            // Normalize date to start of day
+            const date = new Date(rawDate);
+            date.setUTCHours(0, 0, 0, 0);
+
+            console.log('Normalized date for schedule:', date.toISOString());
 
             // Check if schedule already exists for this slot
             const existing = await db
@@ -68,6 +90,7 @@ export async function POST(request: NextRequest) {
                 .limit(1);
 
             if (existing.length > 0) {
+                console.log('Updating existing schedule:', existing[0].id);
                 // Update existing
                 const updated = await db
                     .update(mealSchedules)
@@ -87,6 +110,7 @@ export async function POST(request: NextRequest) {
                 return successResponse({ schedule: updated[0], message: 'Meal schedule updated' });
             }
 
+            console.log('Creating new schedule for:', { hallId, mealType, date: date.toISOString() });
             // Create new
             const newSchedule = await db
                 .insert(mealSchedules)
@@ -99,7 +123,7 @@ export async function POST(request: NextRequest) {
                     calories,
                     isVegetarian,
                     isSpecial,
-                    mealCost: mealCost ?? 0, // Default to 0 if undefined
+                    mealCost: mealCost ?? 0,
                     createdBy: user.userId,
                 })
                 .returning();
@@ -107,7 +131,8 @@ export async function POST(request: NextRequest) {
             await audit.create(user.userId, 'meal_schedules', newSchedule[0].id, parsed.data);
 
             return successResponse({ schedule: newSchedule[0], message: 'Meal schedule created' }, 201);
-        } catch (error) {
+        } catch (error: any) {
+            console.error('Error in POST /api/meals/schedule:', error);
             return serverErrorResponse(error);
         }
     });

@@ -1,60 +1,30 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { UtensilsCrossed, QrCode, Loader2, Clock, Scan, Calendar, AlertCircle } from 'lucide-react';
+import { UtensilsCrossed, QrCode, Loader2, Clock, Scan, Calendar } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { mealsAPI, hallsAPI, usersAPI } from '@/lib/api';
 import { useAuthStore, canGenerateQR, canScanQR } from '@/store/authStore';
 import { formatDateTime } from '@/lib/utils';
-
-import Link from 'react-router-dom';
 import MealAdminDashboard from '@/components/dashboard/MealAdminDashboard';
 import { isAdmin } from '@/store/authStore';
+import StudentMealCalendar from '@/components/meal/StudentMealCalendar';
 
 export default function MealsPage() {
     const { user } = useAuthStore();
     const queryClient = useQueryClient();
     const [isGenerateOpen, setIsGenerateOpen] = useState(false);
-    // ... existing state ...
 
     // If admin, show the full dashboard
     if (user && (isAdmin(user.role) || user.role === 'hall_admin' || user.role === 'meal_admin')) {
         return <MealAdminDashboard />;
     }
 
-    // ... existing student logic ...
+    // Student logic
     const [isScanOpen, setIsScanOpen] = useState(false);
     const [newQR, setNewQR] = useState({ hallId: '', mealType: 'breakfast', expiryMinutes: 30 });
     const [scanData, setScanData] = useState({ qrData: '', studentId: '' });
     const [generatedQR, setGeneratedQR] = useState<string | null>(null);
-
-    const { data: studentMealData } = useQuery({
-        queryKey: ['student-meal-status'],
-        queryFn: () => {
-            const tomorrow = new Date();
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            return mealsAPI.getStudentMealStatus(tomorrow.toISOString());
-        },
-        enabled: user?.role === 'student',
-    });
-
-    const toggleMutation = useMutation({
-        mutationFn: (status: 'on' | 'off') => {
-            const tomorrow = new Date();
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            return mealsAPI.toggleStudentMeal({
-                date: tomorrow.toISOString(),
-                status
-            });
-        },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['student-meal-status'] });
-            toast.success('Meal status updated');
-        },
-        onError: (error: any) => {
-            toast.error(error.response?.data?.error || 'Failed to toggle meal');
-        }
-    });
 
     const { data: qrData, isLoading } = useQuery({
         queryKey: ['meal-qr'],
@@ -129,111 +99,43 @@ export default function MealsPage() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Student Meal Toggle */}
+        <div className="space-y-10">
+            {/* Student Meal Management */}
             {user?.role === 'student' && (
-                <div className="max-w-xl mx-auto">
+                <div className="max-w-7xl mx-auto space-y-10">
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="glass-card p-8 border-t-4 border-cyan-500 overflow-hidden relative"
+                        initial={{ opacity: 0, y: -20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex flex-col md:flex-row md:items-end justify-between gap-6"
                     >
-                        <div className="absolute top-0 right-0 p-4 opacity-10">
-                            <UtensilsCrossed className="w-24 h-24" />
+                        <div>
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
+                                    <Calendar className="w-6 h-6 text-cyan-400" />
+                                </div>
+                                <span className="text-[10px] font-black text-cyan-500 uppercase tracking-[0.3em]">Student Portal</span>
+                            </div>
+                            <h1 className="text-4xl md:text-5xl font-black text-white tracking-tight">
+                                My Meal <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">Calendar</span>
+                            </h1>
+                            <p className="text-gray-500 mt-3 font-medium max-w-lg">
+                                High-precision nutritional planning. Manage your meal preferences and track your consumption history with real-time sync.
+                            </p>
                         </div>
 
-                        <div className="relative z-10">
-                            <div className="flex items-center justify-between mb-8">
-                                <div>
-                                    <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-                                        <Calendar className="w-6 h-6 text-cyan-400" />
-                                        Meal for Tomorrow
-                                    </h2>
-                                    <p className="text-cyan-400 font-medium mt-1">
-                                        {(() => {
-                                            const tomorrow = new Date();
-                                            tomorrow.setDate(tomorrow.getDate() + 1);
-                                            return tomorrow.toLocaleDateString('default', {
-                                                weekday: 'long',
-                                                year: 'numeric',
-                                                month: 'long',
-                                                day: 'numeric'
-                                            });
-                                        })()}
-                                    </p>
-                                </div>
-                                <div className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${(() => {
-                                    const now = new Date();
-                                    return (now.getHours() > 20 || (now.getHours() === 20 && now.getMinutes() >= 30))
-                                        ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                                        : 'bg-green-500/20 text-green-400 border border-green-500/30';
-                                })()}`}>
-                                    {(() => {
-                                        const now = new Date();
-                                        return (now.getHours() > 20 || (now.getHours() === 20 && now.getMinutes() >= 30)) ? 'Closed' : 'Open';
-                                    })()}
-                                </div>
-                            </div>
-
-                            <div className="bg-white/5 rounded-3xl p-8 mb-8 border border-white/5">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-sm font-bold text-gray-500 uppercase tracking-widest block">Whole Day Status</span>
-                                        <div className="flex items-center gap-3">
-                                            <span className={`text-3xl font-black ${studentMealData?.data?.data?.mealStatus?.some((m: any) => m.status === 'on') ? 'text-green-400' : 'text-gray-600'}`}>
-                                                {studentMealData?.data?.data?.mealStatus?.some((m: any) => m.status === 'on') ? 'ON' : 'OFF'}
-                                            </span>
-                                            {studentMealData?.data?.data?.isDefault && (
-                                                <span className="text-[10px] text-gray-500 font-bold uppercase tracking-widest bg-white/5 px-2 py-0.5 rounded">Default</span>
-                                            )}
-                                            {studentMealData?.data?.data?.mealStatus?.some((m: any) => m.status === 'on') && (
-                                                <div className="flex gap-1">
-                                                    <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                                                    <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse delay-75" />
-                                                    <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse delay-150" />
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <button
-                                        disabled={(() => {
-                                            const now = new Date();
-                                            return (now.getHours() > 20 || (now.getHours() === 20 && now.getMinutes() >= 30)) || toggleMutation.isPending;
-                                        })()}
-                                        onClick={() => {
-                                            const isOn = studentMealData?.data?.data?.mealStatus?.some((m: any) => m.status === 'on');
-                                            toggleMutation.mutate(isOn ? 'off' : 'on');
-                                        }}
-                                        className={`group relative inline-flex h-12 w-24 items-center rounded-full transition-all duration-300 focus:outline-none shadow-lg ${studentMealData?.data?.data?.mealStatus?.some((m: any) => m.status === 'on')
-                                            ? 'bg-gradient-to-r from-cyan-600 to-blue-600 shadow-cyan-500/20'
-                                            : 'bg-slate-800'
-                                            } ${(() => {
-                                                const now = new Date();
-                                                return (now.getHours() > 20 || (now.getHours() === 20 && now.getMinutes() >= 30)) ? 'opacity-40 cursor-not-allowed grayscale' : 'hover:scale-105 active:scale-95';
-                                            })()}`}
-                                    >
-                                        <span className={`inline-block h-10 w-10 transform rounded-full bg-white shadow-md transition-all duration-300 ${studentMealData?.data?.data?.mealStatus?.some((m: any) => m.status === 'on') ? 'translate-x-[52px]' : 'translate-x-1'}`} />
-                                    </button>
-                                </div>
-                                <div className="mt-6 flex flex-wrap gap-2">
-                                    {['Breakfast', 'Lunch', 'Dinner'].map(meal => (
-                                        <div key={meal} className="px-3 py-1 rounded-lg bg-white/5 border border-white/5 text-[10px] uppercase font-bold text-gray-400">
-                                            {meal}
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div className="flex items-start gap-4 p-5 rounded-2xl bg-cyan-500/5 border border-cyan-500/10 text-cyan-400 text-sm leading-relaxed">
-                                <AlertCircle className="w-6 h-6 flex-shrink-0" />
-                                <div>
-                                    <p className="font-bold mb-1">Meal Policy</p>
-                                    <p className="opacity-80">
-                                        You can turn your whole-day meal <span className="font-bold underline">ON</span> or <span className="font-bold underline">OFF</span> for tomorrow until <span className="text-white font-bold bg-cyan-500/20 px-1.5 py-0.5 rounded">8:30 PM tonight</span>. Once closed, statuses cannot be changed.
-                                    </p>
-                                </div>
-                            </div>
+                        <div className="glass-card px-6 py-4 border-l-4 border-cyan-500/50">
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Current Hall</p>
+                            <p className="text-sm font-bold text-white">{user.seat?.hall.name || 'Not Assigned'}</p>
                         </div>
+                    </motion.div>
+
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.98 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="glass-card p-4 md:p-8 border-t-2 border-white/5 shadow-2xl relative overflow-hidden"
+                    >
+                        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/5 blur-[100px] -z-10 rounded-full" />
+                        <StudentMealCalendar />
                     </motion.div>
                 </div>
             )}

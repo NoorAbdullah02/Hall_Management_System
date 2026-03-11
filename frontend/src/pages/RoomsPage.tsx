@@ -16,6 +16,8 @@ export default function RoomsPage() {
     const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
     const [studentSearch, setStudentSearch] = useState('');
 
+    const [pendingSeatNumber, setPendingSeatNumber] = useState<number | null>(null);
+
     const { data: roomsData, isLoading } = useQuery({
         queryKey: ['rooms', selectedFloor],
         queryFn: () => roomsAPI.getAll(selectedFloor || undefined),
@@ -59,6 +61,7 @@ export default function RoomsPage() {
             queryClient.invalidateQueries({ queryKey: ['room', selectedRoomId] });
             queryClient.invalidateQueries({ queryKey: ['rooms'] });
             queryClient.invalidateQueries({ queryKey: ['unassigned-students'] });
+            setPendingSeatNumber(null);
             toast.success('Student assigned successfully');
         },
         onError: (error: any) => {
@@ -270,7 +273,7 @@ export default function RoomsPage() {
             {/* Room Details Modal */}
             <AnimatePresence>
                 {selectedRoomId && (
-                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={() => { setSelectedRoomId(null); setPendingSeatNumber(null); }}>
                         <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -297,7 +300,7 @@ export default function RoomsPage() {
                                         </div>
                                     )}
                                     <button
-                                        onClick={() => setSelectedRoomId(null)}
+                                        onClick={() => { setSelectedRoomId(null); setPendingSeatNumber(null); }}
                                         className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
                                     >
                                         <X className="w-6 h-6" />
@@ -326,10 +329,10 @@ export default function RoomsPage() {
                                     ) : (
                                         <div className="grid grid-cols-1 gap-3">
                                             {roomSeats.map((seat: any) => (
-                                                <div key={seat.id} className="glass-card bg-white/5 border-white/5 p-4 flex items-center justify-between group">
+                                                <div key={seat.id} className={`glass-card bg-white/5 border-white/5 p-4 flex items-center justify-between group transition-all ${pendingSeatNumber === seat.seatNumber ? 'ring-2 ring-green-500/50 bg-green-500/5' : ''}`}>
                                                     <div className="flex items-center gap-4">
-                                                        <div className="w-10 h-10 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">
-                                                            S{seat.seatNumber}
+                                                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold ${seat.student ? 'bg-blue-500/20 text-blue-400' : 'bg-white/5 text-gray-600'}`}>
+                                                            {seat.seatNumber}
                                                         </div>
                                                         {seat.student ? (
                                                             <div>
@@ -338,23 +341,44 @@ export default function RoomsPage() {
                                                                 <p className="text-[10px] text-gray-600 mt-1 uppercase tracking-tighter">Assigned: {formatDate(seat.assignedAt)}</p>
                                                             </div>
                                                         ) : (
-                                                            <span className="text-gray-500 italic text-sm">Available Seat</span>
+                                                            <div className="flex flex-col">
+                                                                <span className="text-gray-500 italic text-sm">Empty Seat</span>
+                                                                {user && canManageFloors(user.role) && (
+                                                                    <button
+                                                                        onClick={() => setPendingSeatNumber(seat.seatNumber)}
+                                                                        className="text-[10px] text-green-400 font-bold uppercase tracking-widest hover:underline text-left mt-1"
+                                                                    >
+                                                                        Assign student to this seat
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         )}
                                                     </div>
 
-                                                    {user && canManageFloors(user.role) && seat.student && (
-                                                        <button
-                                                            onClick={() => {
-                                                                if (confirm(`Remove ${seat.student.name} from seat ${seat.seatNumber}?`)) {
-                                                                    removeMutation.mutate(seat.id);
-                                                                }
-                                                            }}
-                                                            className="p-2 text-red-500 hover:bg-red-500/20 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
-                                                            title="Remove Student"
-                                                        >
-                                                            <UserMinus className="w-5 h-5" />
-                                                        </button>
-                                                    )}
+                                                    <div className="flex items-center gap-2">
+                                                        {user && canManageFloors(user.role) && seat.student && (
+                                                            <button
+                                                                onClick={() => {
+                                                                    if (confirm(`Remove ${seat.student.name} from seat ${seat.seatNumber}?`)) {
+                                                                        removeMutation.mutate(seat.id);
+                                                                    }
+                                                                }}
+                                                                className="p-2 text-red-500 hover:bg-red-500/20 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                                                title="Remove Student"
+                                                            >
+                                                                <UserMinus className="w-5 h-5" />
+                                                            </button>
+                                                        )}
+
+                                                        {!seat.student && pendingSeatNumber === seat.seatNumber && (
+                                                            <button
+                                                                onClick={() => setPendingSeatNumber(null)}
+                                                                className="p-2 text-gray-500 hover:text-white"
+                                                            >
+                                                                <X className="w-4 h-4" />
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             ))}
                                         </div>
@@ -364,10 +388,20 @@ export default function RoomsPage() {
                                 {/* Right: Add Student */}
                                 {user && canManageFloors(user.role) && (
                                     <div className="space-y-4">
-                                        <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-                                            <UserPlus className="w-5 h-5 text-green-400" />
-                                            Assign Student
-                                        </h3>
+                                        <div className="flex items-center justify-between">
+                                            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                                                <UserPlus className="w-5 h-5 text-green-400" />
+                                                Assign Student
+                                            </h3>
+                                            {pendingSeatNumber && (
+                                                <div className="flex items-center gap-2 bg-green-500/10 px-2 py-1 rounded border border-green-500/20">
+                                                    <span className="text-[10px] font-black text-green-400 uppercase tracking-widest">Target: Seat {pendingSeatNumber}</span>
+                                                    <button onClick={() => setPendingSeatNumber(null)} className="text-green-400 hover:text-white">
+                                                        <X className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
 
                                         <div className="relative">
                                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
@@ -392,14 +426,19 @@ export default function RoomsPage() {
                                                         <div className="min-w-0 flex-1">
                                                             <p className="text-white text-sm font-medium truncate">{student.name}</p>
                                                             <p className="text-xs text-gray-500 truncate">{student.email}</p>
+                                                            {student.studentId && <p className="text-[10px] text-gray-600 font-mono mt-0.5">{student.studentId}</p>}
                                                         </div>
                                                         <button
-                                                            onClick={() => assignMutation.mutate({ roomId: selectedRoomId!, studentId: student.id })}
+                                                            onClick={() => assignMutation.mutate({
+                                                                roomId: selectedRoomId!,
+                                                                studentId: student.id,
+                                                                seatNumber: pendingSeatNumber || undefined
+                                                            })}
                                                             disabled={assignMutation.isPending || (selectedRoom?.available === 0)}
                                                             className="ml-4 px-3 py-1.5 bg-green-500/10 text-green-400 hover:bg-green-500/20 rounded-lg transition-colors flex items-center gap-1 text-xs font-bold shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                                         >
                                                             {assignMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                                                            ASSIGN
+                                                            {pendingSeatNumber ? `TO SEAT ${pendingSeatNumber}` : 'ASSIGN'}
                                                         </button>
                                                     </div>
                                                 ))

@@ -93,12 +93,15 @@ export const mealsAPI = {
     // Meal Schedules
     getSchedules: (params: any) => api.get('/meals/schedule', { params }),
     createSchedule: (data: any) => api.post('/meals/schedule', data),
+    bulkUpdateSchedules: (data: { hallId: string; schedules: any[] }) => api.post('/meals/schedule/bulk', data),
 
     // Meal Configuration (Costs)
     getMealConfig: (hallId: string) => api.get(`/halls/${hallId}/meal-config`),
     updateMealConfig: (hallId: string, data: any) => api.post(`/halls/${hallId}/meal-config`, data),
-    getDailyMealCosts: (hallId: string, date: string) => api.get(`/halls/${hallId}/daily-meal-costs`, { params: { date } }),
+    getDailyMealCosts: (hallId: string, params: { date?: string; startDate?: string; endDate?: string }) =>
+        api.get(`/halls/${hallId}/daily-meal-costs`, { params }),
     updateDailyMealCosts: (hallId: string, data: any) => api.post(`/halls/${hallId}/daily-meal-costs`, data),
+    bulkUpdateDailyMealCosts: (hallId: string, data: { costs: any[] }) => api.post(`/halls/${hallId}/daily-meal-costs/bulk`, data),
 
     // Student QR
     generateStudentQR: (data: { date: string; mealType: string }) => api.post('/student/generate-meal-qr', data),
@@ -108,13 +111,16 @@ export const mealsAPI = {
         api.post('/student/meal', data),
     bulkToggleMeals: (data: { dates: string[]; status: 'on' | 'off' }) =>
         api.post('/student/meal/bulk', data),
-    getStudentMealStatus: (date?: string) => api.get('/student/meal', { params: { date } }),
+    getStudentMealStatus: (params: { date?: string; startDate?: string; endDate?: string }) =>
+        api.get('/student/meal', { params }),
     getStudentStats: () => api.get('/student/stats'),
     verifyStudentQR: (qrToken: string) => api.post('/meals/verify-student', { qrToken }),
 
     // Admin Student Scanner
     scanStudentQR: (qrData: string) => api.post('/meals/scan-student-qr', { qrData }),
     getScanStats: () => api.get('/meals/scan-student-qr'),
+    getDailyParticipationStats: (params: { date: string; hallId?: string }) =>
+        api.get('/meals/daily-stats', { params }),
 };
 
 export const complaintsAPI = {
@@ -195,4 +201,8 @@ export const expensesAPI = {
     create: (data: { title: string; description?: string; amount: number; category: string; hallId: string; date?: string }) =>
         api.post('/expenses', data),
     delete: (id: string) => api.delete(`/expenses?id=${id}`),
+};
+
+export const dashboardAPI = {
+    getMetrics: () => api.get('/dashboard/metrics'),
 };

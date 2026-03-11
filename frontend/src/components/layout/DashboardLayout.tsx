@@ -22,7 +22,9 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { getRoleDisplayName, getRoleBadgeColor, getInitials } from '@/lib/utils';
+import { authAPI } from '@/lib/api';
 import CommandSearch from '@/components/CommandSearch';
+import { useEffect } from 'react';
 
 const navItems = [
     { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', roles: 'all' },
@@ -38,10 +40,27 @@ const navItems = [
 ];
 
 export default function DashboardLayout() {
-    const { user, logout } = useAuthStore();
+    const { user, logout, updateUser } = useAuthStore();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
+
+    useEffect(() => {
+        const fetchProfile = async () => {
+            try {
+                const response = await authAPI.me();
+                if (response.data.success) {
+                    updateUser(response.data.data.user);
+                }
+            } catch (error) {
+                console.error('Failed to sync profile:', error);
+            }
+        };
+
+        if (user) {
+            fetchProfile();
+        }
+    }, []);
 
     const handleLogout = () => {
         logout();
