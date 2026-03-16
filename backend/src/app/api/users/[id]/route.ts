@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
-import { users } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { users, seats, rooms, floors, halls } from '@/db/schema';
+import { eq, or } from 'drizzle-orm';
 import { withSuperAdmin, withRole, withAuth } from '@/middleware/rbac';
 import { successResponse, notFoundResponse, errorResponse, serverErrorResponse, forbiddenResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
@@ -37,9 +37,22 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                     role: users.role,
                     profileImage: users.profileImage,
                     isActive: users.isActive,
+                    isApproved: users.isApproved,
+                    studentId: users.studentId,
                     createdAt: users.createdAt,
+                    seatNumber: seats.seatNumber,
+                    roomNumber: rooms.roomNumber,
+                    floorId: floors.id,
+                    floorName: floors.name,
+                    floorNumber: floors.floorNumber,
+                    hallId: halls.id,
+                    hallName: halls.name,
                 })
                 .from(users)
+                .leftJoin(seats, eq(users.id, seats.studentId))
+                .leftJoin(rooms, eq(seats.roomId, rooms.id))
+                .leftJoin(floors, eq(rooms.floorId, floors.id))
+                .leftJoin(halls, eq(floors.hallId, halls.id))
                 .where(eq(users.id, id))
                 .limit(1);
 
@@ -78,13 +91,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
             }
 
             // Only allow specific fields to be updated
-            const allowedFields = ['name', 'phone', 'isActive', 'profileImage', 'role'];
+            const allowedFields = ['name', 'phone', 'isActive', 'isApproved', 'profileImage', 'role'];
             const updateData: Record<string, any> = { updatedAt: new Date() };
 
             for (const field of allowedFields) {
                 if (body[field] !== undefined) {
-                    // Only super admin can change roles
-                    if (field === 'role' && authUser.role !== 'super_admin') continue;
+                    // Only super admin can change roles and approval status
+                    if ((field === 'role' || field === 'isApproved') && authUser.role !== 'super_admin') continue;
                     console.log(`[USER_UPDATE] Updating field ${field} for user ${id} to:`, body[field]);
                     updateData[field] = body[field];
                 }

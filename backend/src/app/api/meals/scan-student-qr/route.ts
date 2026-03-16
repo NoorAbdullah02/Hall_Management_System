@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { studentMealQr, userMealStatus, users } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, gte, lte } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { sendEmail, mealScanConfirmationEmail } from '@/lib/brevo';
+
 
 // POST /api/meals/scan-student-qr
 export async function POST(req: NextRequest) {
@@ -172,8 +173,10 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
     return withRole(req, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin'], async (req, user) => {
         try {
-            const today = new Date();
-            today.setUTCHours(0, 0, 0, 0);
+            const todayStart = new Date();
+            todayStart.setUTCHours(0, 0, 0, 0);
+            const todayEnd = new Date();
+            todayEnd.setUTCHours(23, 59, 59, 999);
 
             // Get scan counts by meal type for today
             const scannedMeals = await db
@@ -186,7 +189,8 @@ export async function GET(req: NextRequest) {
                 .leftJoin(users, eq(userMealStatus.studentId, users.id))
                 .where(
                     and(
-                        eq(userMealStatus.date, today),
+                        gte(userMealStatus.date, todayStart),
+                        lte(userMealStatus.date, todayEnd),
                         eq(userMealStatus.isScanned, true)
                     )
                 );
@@ -202,7 +206,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json(stats);
         } catch (error: any) {
             console.error('Error fetching scan stats:', error);
-            return NextResponse.json({ error: error.message || 'Failed to fetch statistics' }, { status: 500 });
+            return NextResponse.json({ success: false, error: error.message || 'Failed to fetch statistics' }, { status: 500 });
         }
     });
 }

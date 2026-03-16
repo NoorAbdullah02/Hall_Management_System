@@ -1,7 +1,9 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { motion } from 'framer-motion';
-import { User, Sparkles, Download } from 'lucide-react';
+import { User, Sparkles, Download, Loader2 } from 'lucide-react';
+import html2canvas from 'html2canvas';
+import toast from 'react-hot-toast';
 import { getRoleDisplayName } from '@/lib/utils'; // Adjust path if needed
 import { User as UserType } from '@/store/authStore';
 
@@ -18,10 +20,32 @@ interface DigitalIDCardProps {
 
 export default function DigitalIDCard({ user }: DigitalIDCardProps) {
     const cardRef = useRef<HTMLDivElement>(null);
+    const [isDownloading, setIsDownloading] = useState(false);
 
-    const handleDownload = () => {
-        // Simple download logic - in a real app, use html2canvas or similar
-        alert("Download feature would use html2canvas here to save the card as PNG.");
+    const handleDownload = async () => {
+        if (!cardRef.current) return;
+
+        try {
+            setIsDownloading(true);
+
+            const canvas = await html2canvas(cardRef.current, {
+                backgroundColor: '#0f172a',
+                scale: 3,
+                useCORS: true,
+            });
+
+            const link = document.createElement('a');
+            link.href = canvas.toDataURL('image/png');
+            link.download = `${user.name.replace(/\s+/g, '_')}_ID_Card_${new Date().toISOString().split('T')[0]}.png`;
+            link.click();
+
+            toast.success('ID Card downloaded successfully!');
+        } catch (error) {
+            console.error('Failed to download ID Card:', error);
+            toast.error('Failed to download ID Card');
+        } finally {
+            setIsDownloading(false);
+        }
     };
 
     const qrData = JSON.stringify({
@@ -109,10 +133,15 @@ export default function DigitalIDCard({ user }: DigitalIDCardProps) {
 
             <button
                 onClick={handleDownload}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors text-sm font-medium border border-slate-700"
+                disabled={isDownloading}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-700 text-white hover:bg-cyan-600 disabled:bg-slate-700 disabled:text-slate-400 transition-colors text-sm font-medium border border-cyan-600 disabled:border-slate-600"
             >
-                <Download className="w-4 h-4" />
-                Save ID Card
+                {isDownloading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                    <Download className="w-4 h-4" />
+                )}
+                {isDownloading ? 'Downloading...' : 'Save ID Card'}
             </button>
         </div>
     );

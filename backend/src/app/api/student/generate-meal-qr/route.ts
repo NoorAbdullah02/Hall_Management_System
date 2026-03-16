@@ -7,6 +7,7 @@ import { withRole } from '@/middleware/rbac';
 import QRCode from 'qrcode';
 import crypto from 'crypto';
 import { getCurrentMealWindow, getNextMealWindow, getMealExpirationTime, formatMinutesToTime, getMealTimeDisplay } from '@/config/mealTimes';
+import { successResponse, errorResponse } from '@/lib/responses';
 
 
 
@@ -18,33 +19,34 @@ export async function POST(req: NextRequest) {
             const body = await req.json().catch(() => ({}));
             const requestedType = body.mealType;
 
-            // Get current meal window
             const currentMeal = getCurrentMealWindow();
 
             if (!currentMeal) {
                 const nextMeal = getNextMealWindow();
-                return NextResponse.json({
-                    error: 'Outside meal hours',
-                    message: `QR codes can only be generated during meal times. Next meal: ${nextMeal?.displayName} starts in ${formatMinutesToTime(nextMeal?.minutesRemaining || 0)}`,
-                    nextMeal: {
-                        type: nextMeal?.mealType,
-                        startsIn: nextMeal?.minutesRemaining,
-                        timeWindow: nextMeal ? getMealTimeDisplay(nextMeal.mealType) : null,
-                    },
-                }, { status: 400 });
+                return errorResponse(
+                    `QR codes can only be generated during meal times. Next meal: ${nextMeal?.displayName} starts in ${formatMinutesToTime(nextMeal?.minutesRemaining || 0)}`,
+                    400,
+                    {
+                        nextMeal: nextMeal ? {
+                            type: nextMeal.mealType,
+                            startsIn: nextMeal.minutesRemaining,
+                            timeWindow: getMealTimeDisplay(nextMeal.mealType),
+                        } : null,
+                    }
+                );
             }
 
             const mealType = currentMeal.mealType;
 
             // If a specific meal type was requested, it MUST match the current window
             if (requestedType && requestedType !== mealType) {
-                return NextResponse.json({
-                    error: 'Invalid meal window',
-                    message: `You can currently only generate QR codes for ${currentMeal.displayName}.`,
-                }, { status: 400 });
+                return errorResponse(
+                    `You can currently only generate QR codes for ${currentMeal.displayName}.`,
+                    400
+                );
             }
             const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            today.setUTCHours(0, 0, 0, 0);
 
             // Check if student has meal ON for today
             const [mealStatus] = await db
@@ -82,27 +84,27 @@ export async function POST(req: NextRequest) {
                         .returning();
                     effectiveMealStatus = newStatus;
                 } else {
-                    return NextResponse.json({
-                        error: 'Meal not enabled',
-                        message: `You haven't opted in for ${currentMeal.displayName} today. Please enable your meal first.`,
-                    }, { status: 400 });
+                    return errorResponse(
+                        `You haven't opted in for ${currentMeal.displayName} today. Please enable your meal first.`,
+                        400
+                    );
                 }
             }
 
             if (effectiveMealStatus.status !== 'on') {
-                return NextResponse.json({
-                    error: 'Meal is OFF',
-                    message: `Your ${currentMeal.displayName} is currently OFF. Please turn it ON to generate QR code.`,
-                }, { status: 400 });
+                return errorResponse(
+                    `Your ${currentMeal.displayName} is currently OFF. Please turn it ON to generate QR code.`,
+                    400
+                );
             }
 
             // Check if already scanned
             if (effectiveMealStatus.isScanned) {
-                return NextResponse.json({
-                    error: 'Meal already collected',
-                    message: `You have already collected your ${currentMeal.displayName} today.`,
-                    scannedAt: effectiveMealStatus.scannedAt,
-                }, { status: 400 });
+                return errorResponse(
+                    `You have already collected your ${currentMeal.displayName} today.`,
+                    400,
+                    { scannedAt: effectiveMealStatus.scannedAt }
+                );
             }
 
             // Check for existing valid QR
@@ -119,23 +121,19 @@ export async function POST(req: NextRequest) {
                 );
 
             if (existingQR) {
-                return NextResponse.json({
-                    success: true,
-                    message: 'Existing QR code retrieved',
-                    data: {
-                        qrCode: existingQR.qrCode,
-                        qrToken: existingQR.qrToken,
-                        expiresAt: existingQR.expiresAt,
-                        mealDetails: {
-                            type: mealType,
-                            displayName: currentMeal.displayName,
-                            date: today.toISOString().split('T')[0],
-                            status: effectiveMealStatus.status,
-                            timeWindow: getMealTimeDisplay(mealType),
-                            minutesRemaining: currentMeal.minutesRemaining,
-                        },
+                return successResponse({
+                    qrCode: existingQR.qrCode,
+                    qrToken: existingQR.qrToken,
+                    expiresAt: existingQR.expiresAt,
+                    mealDetails: {
+                        type: mealType,
+                        displayName: currentMeal.displayName,
+                        date: today.toISOString().split('T')[0],
+                        status: effectiveMealStatus.status,
+                        timeWindow: getMealTimeDisplay(mealType),
+                        minutesRemaining: currentMeal.minutesRemaining,
                     },
-                });
+                }, 'Existing QR code retrieved');
             }
 
             // Generate new QR code and a readable manual token
@@ -180,23 +178,19 @@ export async function POST(req: NextRequest) {
                 expiresAt,
             });
 
-            return NextResponse.json({
-                success: true,
-                message: 'QR code generated successfully',
-                data: {
-                    qrCode: qrCodeImage,
-                    qrToken,
-                    expiresAt,
-                    mealDetails: {
-                        type: mealType,
-                        displayName: currentMeal.displayName,
-                        date: today.toISOString().split('T')[0],
-                        status: effectiveMealStatus.status,
-                        timeWindow: getMealTimeDisplay(mealType),
-                        minutesRemaining: currentMeal.minutesRemaining,
-                    },
+            return successResponse({
+                qrCode: qrCodeImage,
+                qrToken,
+                expiresAt,
+                mealDetails: {
+                    type: mealType,
+                    displayName: currentMeal.displayName,
+                    date: today.toISOString().split('T')[0],
+                    status: effectiveMealStatus.status,
+                    timeWindow: getMealTimeDisplay(mealType),
+                    minutesRemaining: currentMeal.minutesRemaining,
                 },
-            });
+            }, 'QR code generated successfully');
         } catch (error) {
             console.error('Generate QR error:', error);
             return NextResponse.json({ error: 'Failed to generate QR code' }, { status: 500 });
@@ -221,7 +215,7 @@ export async function GET(req: NextRequest) {
 
             const studentId = user.userId;
             const mealDate = new Date(date);
-            mealDate.setHours(0, 0, 0, 0);
+            mealDate.setUTCHours(0, 0, 0, 0);
 
             // Get meal status
             const [mealStatus] = await db
@@ -244,14 +238,25 @@ export async function GET(req: NextRequest) {
                     .where(eq(users.id, studentId))
                     .limit(1);
 
-                return NextResponse.json({
+                return successResponse({
                     hasMeal: false,
                     status: userProfile?.mealDefaultStatus || 'off',
                     isScanned: false,
                     scannedAt: null,
                     qr: null,
-                    message: 'Using default meal status'
-                });
+                    activeMeal: currentMeal ? {
+                        type: currentMeal.mealType,
+                        displayName: currentMeal.displayName,
+                        minutesRemaining: currentMeal.minutesRemaining,
+                        timeWindow: getMealTimeDisplay(currentMeal.mealType),
+                    } : null,
+                    nextMeal: nextMeal ? {
+                        type: nextMeal.mealType,
+                        displayName: nextMeal.displayName,
+                        startsIn: nextMeal.minutesRemaining,
+                        timeWindow: getMealTimeDisplay(nextMeal.mealType),
+                    } : null,
+                }, 'Using default meal status');
             }
 
             // Get existing QR if available
@@ -266,7 +271,7 @@ export async function GET(req: NextRequest) {
                 )
                 .limit(1);
 
-            return NextResponse.json({
+            return successResponse({
                 hasMeal: true,
                 status: mealStatus.status,
                 isScanned: mealStatus.isScanned,

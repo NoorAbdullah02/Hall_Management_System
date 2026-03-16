@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { User, Mail, Phone, Shield, Camera, Loader2, Save, LogOut, Utensils, Wallet } from 'lucide-react';
+import { User, Mail, Phone, Shield, Camera, Loader2, Save, LogOut, Utensils, Wallet, LogIn, Plus, Home } from 'lucide-react';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
@@ -8,6 +8,7 @@ import { usersAPI, mealsAPI } from '@/lib/api';
 import { getRoleDisplayName, getRoleBadgeColor, getInitials, formatCurrency } from '@/lib/utils';
 
 import DigitalIDCard from '@/components/DigitalIDCard';
+import { RoomChangeModal, RoomChangeRequestsList } from '@/components/RoomChangeModal';
 
 export default function ProfilePage() {
     const { user, updateUser } = useAuthStore();
@@ -15,7 +16,8 @@ export default function ProfilePage() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [activeTab, setActiveTab] = useState<'profile' | 'id_card'>('profile');
+    const [activeTab, setActiveTab] = useState<'profile' | 'id_card' | 'room_change'>('profile');
+    const [isRoomChangeModalOpen, setIsRoomChangeModalOpen] = useState(false);
     const [formData, setFormData] = useState({
         name: user?.name || '',
         phone: user?.phone || '',
@@ -105,6 +107,20 @@ export default function ProfilePage() {
                 >
                     Digital ID Card
                 </button>
+                {user.role === 'student' && (
+                    <button
+                        onClick={() => setActiveTab('room_change')}
+                        className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${activeTab === 'room_change'
+                            ? 'bg-orange-500 text-white shadow-lg'
+                            : 'text-gray-400 hover:text-white'
+                            }`}
+                    >
+                        <span className="flex items-center justify-center gap-2">
+                            <LogIn className="w-4 h-4" />
+                            Room Change
+                        </span>
+                    </button>
+                )}
             </div>
 
             {activeTab === 'profile' ? (
@@ -284,7 +300,7 @@ export default function ProfilePage() {
                         )}
                     </div>
                 </motion.div>
-            ) : (
+            ) : activeTab === 'id_card' ? (
                 <motion.div
                     initial={{ opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
@@ -300,7 +316,80 @@ export default function ProfilePage() {
                         </div>
                     )}
                 </motion.div>
+            ) : (
+                <motion.div
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -20 }}
+                    className="w-full"
+                >
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* Room Change Request Form */}
+                        <div className="lg:col-span-2">
+                            <div className="glass-card p-8">
+                                <div className="flex items-center gap-3 mb-6">
+                                    <LogIn className="w-6 h-6 text-orange-400" />
+                                    <h3 className="text-xl font-bold text-white">Request Room Change</h3>
+                                </div>
+                                <button
+                                    onClick={() => setIsRoomChangeModalOpen(true)}
+                                    className="w-full btn-primary flex items-center justify-center gap-2"
+                                >
+                                    <Plus className="w-5 h-5" />
+                                    Submit New Request
+                                </button>
+                                <div className="mt-6">
+                                    <RoomChangeRequestsList isAdmin={false} />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Room Information */}
+                        <div>
+                            <div className="glass-card p-6">
+                                <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                                    <Home className="w-5 h-5 text-cyan-400" />
+                                    Current Room
+                                </h3>
+                                <div className="space-y-3">
+                                    <div>
+                                        <p className="text-sm text-gray-400">Hall</p>
+                                        <p className="text-white font-semibold">
+                                            {userDetails?.hallName || 'Not Assigned'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-gray-400">Floor</p>
+                                        <p className="text-white font-semibold">
+                                            {userDetails?.floorName ? `${userDetails.floorName} (${userDetails.floorNumber})` : 'Not Assigned'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-gray-400">Room</p>
+                                        <p className="text-white font-semibold">
+                                            {userDetails?.roomNumber || 'Not Assigned'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-gray-400">Seat</p>
+                                        <p className="text-white font-semibold">
+                                            {userDetails?.seatNumber || 'Not Assigned'}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
             )}
+
+            {/* Room Change Modal */}
+            <RoomChangeModal
+                isOpen={isRoomChangeModalOpen}
+                onClose={() => setIsRoomChangeModalOpen(false)}
+                studentId={user.id}
+                currentRoomId={user.seat?.room?.id}
+            />
         </div>
     );
 }

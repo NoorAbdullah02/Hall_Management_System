@@ -5,7 +5,7 @@ import { eq, desc, and } from 'drizzle-orm';
 import { withAuth, withRole } from '@/middleware/rbac';
 import { createComplaintSchema, updateComplaintSchema } from '@/lib/validations';
 import { successResponse, validationErrorResponse, serverErrorResponse } from '@/lib/responses';
-import { sendEmail, complaintStatusEmail } from '@/lib/brevo';
+import { sendEmail, complaintStatusEmail, complaintReceivedEmail } from '@/lib/brevo';
 import { audit } from '@/lib/audit';
 
 // GET all complaints
@@ -85,6 +85,16 @@ export async function POST(request: NextRequest) {
                 .returning();
 
             await audit.create(user.userId, 'complaints', newComplaint[0].id, { title, category });
+
+            // Send complaint received email to student
+            try {
+                const ticketNumber = newComplaint[0].id.slice(0, 8).toUpperCase();
+                const emailContent = complaintReceivedEmail(user.name || 'User', title, newComplaint[0].id, ticketNumber);
+                await sendEmail({ to: user.email, ...emailContent });
+            } catch (emailError) {
+                console.error('Failed to send complaint email:', emailError);
+                // Don't fail the request if email fails
+            }
 
             return successResponse({ complaint: newComplaint[0] }, 201);
         } catch (error) {

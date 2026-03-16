@@ -30,14 +30,15 @@ import {
     AlertCircle,
     Settings,
 } from 'lucide-react';
-import { mealsAPI, billingAPI, noticesAPI } from '@/lib/api';
+import { mealsAPI, billingAPI, noticesAPI, complaintsAPI } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { formatCurrency, formatLocalDate } from '@/lib/utils';
 import ComplaintModal from './ComplaintModal';
 import PaymentModal from './PaymentModal';
 import ProfileModal from './ProfileModal';
-import { complaintsAPI } from '@/lib/api';
+import { RoomChangeModal } from '@/components/RoomChangeModal';
+import MealHistory from '@/components/meal/MealHistory';
 
 
 export default function StudentDashboard() {
@@ -47,10 +48,11 @@ export default function StudentDashboard() {
     const [isComplaintModalOpen, setIsComplaintModalOpen] = useState(false);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+    const [isRoomChangeModalOpen, setIsRoomChangeModalOpen] = useState(false);
     const [mealTab, setMealTab] = useState<'planner' | 'history'>('planner');
 
     const { data: mealStatusData } = useQuery({
-        queryKey: ['student-meals', formatLocalDate(selectedDate)],
+        queryKey: ['meals', 'student', 'status', formatLocalDate(selectedDate)],
         queryFn: () => mealsAPI.getStudentMealStatus({ date: formatLocalDate(selectedDate) }),
     });
 
@@ -82,7 +84,7 @@ export default function StudentDashboard() {
     });
 
     const { data: statsData } = useQuery({
-        queryKey: ['student-meal-stats'],
+        queryKey: ['meals', 'student', 'stats'],
         queryFn: () => mealsAPI.getStudentStats(),
         retry: 1,
         onError: (error: any) => {
@@ -90,19 +92,7 @@ export default function StudentDashboard() {
         }
     });
 
-    const { data: historyData, isLoading: isLoadingHistory } = useQuery({
-        queryKey: ['meal-history'],
-        queryFn: () => {
-            const end = new Date();
-            const start = new Date();
-            start.setDate(end.getDate() - 30);
-            return mealsAPI.getStudentMealStatus({
-                startDate: start.toISOString(),
-                endDate: end.toISOString()
-            });
-        },
-        enabled: mealTab === 'history'
-    });
+    // History query moved to MealHistory component
 
     const stats = statsData?.data?.data?.stats || { activePlans: 0, verifiedScans: 0 };
     const realTimeMonthlyTotal = statsData?.data?.data?.monthlyTotal || 0;
@@ -125,8 +115,7 @@ export default function StudentDashboard() {
             mealsAPI.bulkToggleMeals(data),
         onSuccess: () => {
             toast.success('Bulk update successful');
-            queryClient.invalidateQueries({ queryKey: ['student-meals'] });
-            queryClient.invalidateQueries({ queryKey: ['student-meal-stats'] });
+            queryClient.invalidateQueries({ queryKey: ['meals', 'student'] });
             setSelectedBulkDates([]);
             setBulkMode(false);
         },
@@ -144,7 +133,7 @@ export default function StudentDashboard() {
             });
         },
         onMutate: async (variables) => {
-            const queryKey = ['student-meals', formatLocalDate(selectedDate)];
+            const queryKey = ['meals', 'student', 'status', formatLocalDate(selectedDate)];
             // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
             await queryClient.cancelQueries({ queryKey });
 
@@ -178,7 +167,7 @@ export default function StudentDashboard() {
             return { previousMeals };
         },
         onError: (err: any, _variables, context) => {
-            const queryKey = ['student-meals', formatLocalDate(selectedDate)];
+            const queryKey = ['meals', 'student', 'status', formatLocalDate(selectedDate)];
             if (context?.previousMeals) {
                 queryClient.setQueryData(queryKey, context.previousMeals);
             }
@@ -186,7 +175,7 @@ export default function StudentDashboard() {
             toast.error(errorMsg);
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: ['student-meals'] });
+            queryClient.invalidateQueries({ queryKey: ['meals', 'student'] });
         },
     });
 
@@ -194,7 +183,7 @@ export default function StudentDashboard() {
     const bills = Array.isArray(billsData?.data?.data?.bills) ? billsData.data.data.bills : [];
     const notices = Array.isArray(noticesData?.data?.data?.notices) ? noticesData.data.data.notices : [];
     const complaints = Array.isArray(complaintsData?.data?.data?.complaints) ? complaintsData.data.data.complaints : [];
-    const mealHistory = Array.isArray(historyData?.data?.data?.mealStatus) ? historyData.data.data.mealStatus : [];
+    // mealHistory is now handled inside the MealHistory component
 
     const getStatusForType = (type: string) => {
         return mealStatuses.find((m: any) => m.mealType === type);
@@ -413,6 +402,17 @@ export default function StudentDashboard() {
                                         </p>
                                     </div>
                                 ))}
+                            </div>
+
+                            {/* Room Change Button */}
+                            <div className="pt-4">
+                                <button
+                                    onClick={() => setIsRoomChangeModalOpen(true)}
+                                    className="w-full py-3 px-4 bg-gradient-to-r from-orange-500/20 to-red-500/20 hover:from-orange-500/30 hover:to-red-500/30 border border-orange-500/30 text-orange-400 rounded-xl font-semibold text-sm uppercase tracking-widest transition-all flex items-center justify-center gap-2"
+                                >
+                                    <DoorOpen className="w-4 h-4" />
+                                    Request Room Change
+                                </button>
                             </div>
 
                             {/* Stats Summary Section */}
@@ -833,58 +833,7 @@ export default function StudentDashboard() {
                         </div>
                     </>
                 ) : (
-                    <div className="glass-card overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left">
-                                <thead className="bg-white/5">
-                                    <tr>
-                                        <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Date</th>
-                                        <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Meal</th>
-                                        <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                                        <th className="px-6 py-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Recorded At</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-white/5">
-                                    {isLoadingHistory ? (
-                                        <tr>
-                                            <td colSpan={4} className="px-6 py-12 text-center">
-                                                <Loader2 className="w-8 h-8 animate-spin mx-auto text-purple-400" />
-                                            </td>
-                                        </tr>
-                                    ) : mealHistory.filter((m: any) => m.isScanned || m.status === 'on').length === 0 ? (
-                                        <tr>
-                                            <td colSpan={4} className="px-6 py-12 text-center text-gray-500 text-sm">
-                                                No past meal records found.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        mealHistory
-                                            .filter((m: any) => m.isScanned || m.status === 'on')
-                                            .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                                            .map((record: any, idx: number) => (
-                                                <tr key={idx} className="hover:bg-white/5 transition-colors">
-                                                    <td className="px-6 py-4 font-mono text-xs text-white">
-                                                        {new Date(record.date).toLocaleDateString()}
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">{record.mealType}</span>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2 py-1 rounded-[4px] text-[10px] font-black uppercase tracking-tighter ${record.isScanned ? 'bg-purple-500/20 text-purple-400' : 'bg-emerald-500/20 text-emerald-400'
-                                                            }`}>
-                                                            {record.isScanned ? 'Consumed' : 'Missed (Active)'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-[10px] text-gray-500 font-medium">
-                                                        {record.scannedAt ? new Date(record.scannedAt).toLocaleTimeString() : '-'}
-                                                    </td>
-                                                </tr>
-                                            ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <MealHistory />
                 )}
             </section>
 
@@ -1064,6 +1013,12 @@ export default function StudentDashboard() {
             <ProfileModal
                 isOpen={isProfileModalOpen}
                 onClose={() => setIsProfileModalOpen(false)}
+            />
+            <RoomChangeModal
+                isOpen={isRoomChangeModalOpen}
+                onClose={() => setIsRoomChangeModalOpen(false)}
+                studentId={user?.id || ''}
+                currentRoomId={user?.seat?.room?.id}
             />
         </div>
     );

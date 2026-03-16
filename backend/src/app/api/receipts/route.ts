@@ -4,7 +4,7 @@ import { receipts, payments } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { withAuth } from '@/middleware/rbac';
 import { successResponse, errorResponse, notFoundResponse, serverErrorResponse } from '@/lib/responses';
-import { uploadImage } from '@/lib/imagekit';
+import { uploadImage } from '@/lib/cloudinary';
 
 // POST upload receipt
 export async function POST(request: NextRequest) {
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
                 return errorResponse('You can only upload receipts for your own payments', 403);
             }
 
-            // Upload to ImageKit
+            // Upload to Cloudinary
             const buffer = Buffer.from(await file.arrayBuffer());
             const uploadResult = await uploadImage(
                 buffer,

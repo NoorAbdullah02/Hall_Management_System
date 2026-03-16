@@ -9,7 +9,7 @@ import { audit } from '@/lib/audit';
 
 // GET all floors
 export async function GET(request: NextRequest) {
-    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin'], async () => {
+    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin', 'student'], async () => {
         try {
             const allFloors = await db
                 .select({

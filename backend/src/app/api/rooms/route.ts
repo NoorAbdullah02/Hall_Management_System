@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
-import { rooms, seats, users } from '@/db/schema';
+import { rooms, seats, users, floors } from '@/db/schema';
 import { eq, sql } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { createRoomSchema } from '@/lib/validations';
@@ -8,9 +8,8 @@ import { successResponse, validationErrorResponse, serverErrorResponse } from '@
 import { generateRoomQR } from '@/lib/qr';
 import { audit } from '@/lib/audit';
 
-// GET all rooms
 export async function GET(request: NextRequest) {
-    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin'], async () => {
+    return withRole(request, ['super_admin', 'hall_admin', 'floor_admin', 'meal_admin', 'student'], async () => {
         try {
             const { searchParams } = new URL(request.url);
             const floorId = searchParams.get('floorId');
@@ -19,6 +18,7 @@ export async function GET(request: NextRequest) {
                 .select({
                     id: rooms.id,
                     floorId: rooms.floorId,
+                    floorNumber: floors.floorNumber,
                     roomNumber: rooms.roomNumber,
                     capacity: rooms.capacity,
                     isLocked: rooms.isLocked,
@@ -28,8 +28,9 @@ export async function GET(request: NextRequest) {
                 })
                 .from(rooms)
                 .leftJoin(seats, eq(seats.roomId, rooms.id))
+                .leftJoin(floors, eq(rooms.floorId, floors.id))
                 .where(floorId ? eq(rooms.floorId, floorId) : undefined)
-                .groupBy(rooms.id)
+                .groupBy(rooms.id, floors.id, floors.floorNumber, rooms.roomNumber, rooms.capacity, rooms.isLocked, rooms.qrCode, rooms.createdAt)
                 .orderBy(rooms.roomNumber);
 
             const roomsWithAvailable = allRooms.map(room => ({
@@ -44,7 +45,6 @@ export async function GET(request: NextRequest) {
     });
 }
 
-// POST create new room
 export async function POST(request: NextRequest) {
     return withRole(request, ['super_admin', 'hall_admin', 'floor_admin'], async (req, user) => {
         try {
@@ -57,7 +57,6 @@ export async function POST(request: NextRequest) {
 
             const { floorId, roomNumber, capacity } = parsed.data;
 
-            // Generate QR for room
             const qr = await generateRoomQR('temp', roomNumber, floorId);
 
             const newRoom = await db
@@ -70,7 +69,6 @@ export async function POST(request: NextRequest) {
                 })
                 .returning();
 
-            // Create seats for the room
             const seatNumbers = Array.from({ length: capacity }, (_, i) => i + 1);
             await db.insert(seats).values(
                 seatNumbers.map(num => ({
@@ -79,7 +77,6 @@ export async function POST(request: NextRequest) {
                 }))
             );
 
-            // Update QR with actual room ID
             const updatedQr = await generateRoomQR(newRoom[0].id, roomNumber, floorId);
             await db
                 .update(rooms)

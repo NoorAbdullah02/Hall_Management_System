@@ -4,7 +4,7 @@ import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { withAuth } from '@/middleware/rbac';
 import { successResponse, errorResponse, serverErrorResponse } from '@/lib/responses';
-import { uploadImage } from '@/lib/imagekit';
+import { uploadImage } from '@/lib/cloudinary';
 
 export async function POST(request: NextRequest) {
     return withAuth(request, async (req, user) => {

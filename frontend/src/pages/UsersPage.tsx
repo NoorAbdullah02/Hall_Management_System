@@ -31,6 +31,18 @@ export default function UsersPage() {
         },
     });
 
+    const toggleApprovalMutation = useMutation({
+        mutationFn: ({ id, isApproved }: { id: string; isApproved: boolean }) =>
+            usersAPI.update(id, { isApproved }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['users'] });
+            toast.success('User approval status updated');
+        },
+        onError: (error: any) => {
+            toast.error(error.response?.data?.error || 'Failed to update user');
+        },
+    });
+
     const toggleActiveMutation = useMutation({
         mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
             usersAPI.update(id, { isActive }),
@@ -184,9 +196,14 @@ export default function UsersPage() {
                                         )}
                                     </td>
                                     <td className="table-cell">
-                                        <span className={`badge ${u.isActive ? 'badge-success' : 'badge-error'}`}>
-                                            {u.isActive ? 'Active' : 'Inactive'}
-                                        </span>
+                                        <div className="flex flex-col gap-1">
+                                            <span className={`badge ${u.isActive ? 'badge-success' : 'badge-error'}`}>
+                                                {u.isActive ? 'Active' : 'Inactive'}
+                                            </span>
+                                            <span className={`badge ${u.isApproved ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'} border`}>
+                                                {u.isApproved ? 'Approved' : 'Pending'}
+                                            </span>
+                                        </div>
                                     </td>
                                     <td className="table-cell text-gray-400 text-sm">{formatDate(u.createdAt)}</td>
                                     <td className="table-cell text-right">
@@ -198,6 +215,24 @@ export default function UsersPage() {
                                             >
                                                 {u.isActive ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
                                             </button>
+                                            {user && isSuperAdmin(user.role) && !u.isApproved && (
+                                                <button
+                                                    onClick={() => toggleApprovalMutation.mutate({ id: u.id, isApproved: true })}
+                                                    className="p-2 rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500/20"
+                                                    title="Approve User"
+                                                >
+                                                    <CheckCircle className="w-4 h-4" />
+                                                </button>
+                                            )}
+                                            {user && isSuperAdmin(user.role) && u.isApproved && u.role !== 'student' && (
+                                                <button
+                                                    onClick={() => toggleApprovalMutation.mutate({ id: u.id, isApproved: false })}
+                                                    className="p-2 rounded-lg bg-orange-500/10 text-orange-400 hover:bg-orange-500/20"
+                                                    title="Revoke Approval"
+                                                >
+                                                    <X className="w-4 h-4" />
+                                                </button>
+                                            )}
                                             {canDelete && (
                                                 <button
                                                     onClick={() => {

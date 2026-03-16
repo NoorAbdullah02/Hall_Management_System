@@ -120,8 +120,8 @@ export const dailyMealCostSchema = z.object({
 
 export const toggleMealSchema = z.object({
     date: z.coerce.date(),
-    mealType: z.enum(['breakfast', 'lunch', 'dinner']),
     status: z.enum(['on', 'off']),
+    mealType: z.enum(['breakfast', 'lunch', 'dinner']).optional(),
 });
 
 export const verifyStudentQRSchema = z.object({

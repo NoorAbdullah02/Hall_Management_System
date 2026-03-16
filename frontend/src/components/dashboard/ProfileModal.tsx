@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usersAPI } from '@/lib/api';
-import { X, Camera, User, Phone, Loader2, Save } from 'lucide-react';
+import { X, Camera, User, Phone, Loader2, Save, DoorOpen } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
+import { RoomChangeModal } from '@/components/RoomChangeModal';
 
 interface ProfileModalProps {
     isOpen: boolean;
@@ -19,6 +20,7 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(user?.image || null);
     const [uploading, setUploading] = useState(false);
+    const [showRoomChange, setShowRoomChange] = useState(false);
 
     const updateMutation = useMutation({
         mutationFn: (data: any) => usersAPI.update(user!.id, data),
@@ -159,9 +161,29 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                                     </>
                                 )}
                             </button>
+
+                            {user?.role === 'student' && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onClose();
+                                        setShowRoomChange(true);
+                                    }}
+                                    className="w-full py-4 bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-2 hover:shadow-lg hover:shadow-orange-500/20 active:scale-[0.98] transition-all"
+                                >
+                                    <DoorOpen size={20} />
+                                    Request Room Change
+                                </button>
+                            )}
                         </form>
                     </motion.div>
                 </div>
+            )}
+            {user?.role === 'student' && (
+                <RoomChangeModal
+                    isOpen={showRoomChange}
+                    onClose={() => setShowRoomChange(false)}
+                />
             )}
         </AnimatePresence>
     );

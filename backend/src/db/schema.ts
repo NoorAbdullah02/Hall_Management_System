@@ -34,7 +34,13 @@ export const mealStatusEnum = pgEnum('meal_status', [
     'off'
 ]);
 
-// ============ USERS & ROLES ============
+export const roomChangeStatusEnum = pgEnum('room_change_status', [
+    'pending',
+    'approved',
+    'rejected',
+    'completed'
+]);
+
 export const users = pgTable('users', {
     id: uuid('id').defaultRandom().primaryKey(),
     email: text('email').unique().notNull(),
@@ -46,11 +52,11 @@ export const users = pgTable('users', {
     studentId: text('student_id').unique(),
     mealDefaultStatus: mealStatusEnum('meal_default_status').default('on').notNull(),
     isActive: boolean('is_active').default(true),
+    isApproved: boolean('is_approved').default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-// ============ HALLS ============
 export const halls = pgTable('halls', {
     id: uuid('id').defaultRandom().primaryKey(),
     name: text('name').notNull(),
@@ -246,6 +252,10 @@ export const mealSchedules = pgTable('meal_schedules', {
     isVegetarian: boolean('is_vegetarian').default(false),
     isSpecial: boolean('is_special').default(false),
     mealCost: integer('meal_cost').default(0), // Added based on earlier discovery
+    openTime: timestamp('open_time'), // When meal service opens
+    closeTime: timestamp('close_time'), // When meal service normally closes
+    isOpen: boolean('is_open').default(false), // Is meal currently open
+    adminExtendedUntil: timestamp('admin_extended_until'), // When admin extended the meal until
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: timestamp('created_at').defaultNow(),
     updatedAt: timestamp('updated_at').defaultNow(),
@@ -415,4 +425,29 @@ export const studentMealQrRelations = relations(studentMealQr, ({ one }) => ({
 export const monthlyBillsRelations = relations(monthlyBills, ({ one, many }) => ({
     student: one(users, { fields: [monthlyBills.studentId], references: [users.id] }),
     payment: many(payments),
+}));
+
+// ============ ROOM CHANGE REQUESTS ============
+export const roomChangeRequests = pgTable('room_change_requests', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    studentId: uuid('student_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+    currentSeatId: uuid('current_seat_id').references(() => seats.id),
+    requestedSeatId: uuid('requested_seat_id').references(() => seats.id),
+    currentRoomId: uuid('current_room_id').references(() => rooms.id),
+    requestedRoomId: uuid('requested_room_id').references(() => rooms.id),
+    reason: text('reason'),
+    status: roomChangeStatusEnum('status').default('pending').notNull(),
+    reviewedBy: uuid('reviewed_by').references(() => users.id),
+    adminNotes: text('admin_notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const roomChangeRequestsRelations = relations(roomChangeRequests, ({ one }) => ({
+    student: one(users, { fields: [roomChangeRequests.studentId], references: [users.id] }),
+    currentSeat: one(seats, { fields: [roomChangeRequests.currentSeatId], references: [seats.id] }),
+    requestedSeat: one(seats, { fields: [roomChangeRequests.requestedSeatId], references: [seats.id] }),
+    currentRoom: one(rooms, { fields: [roomChangeRequests.currentRoomId], references: [rooms.id] }),
+    requestedRoom: one(rooms, { fields: [roomChangeRequests.requestedRoomId], references: [rooms.id] }),
+    reviewer: one(users, { fields: [roomChangeRequests.reviewedBy], references: [users.id] }),
 }));

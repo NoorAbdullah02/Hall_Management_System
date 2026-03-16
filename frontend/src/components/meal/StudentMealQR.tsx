@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, CheckCircle2, XCircle, RefreshCw, Calendar } from 'lucide-react';
 import { mealsAPI } from '@/lib/api';
 import toast from 'react-hot-toast';
+import { useQuery } from '@tanstack/react-query';
+import { formatLocalDate } from '@/lib/utils';
 
 interface MealQRData {
     qrCode: string;
@@ -41,7 +43,7 @@ interface MealStatusData {
 }
 
 export default function StudentMealQR() {
-    const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString('en-CA')); // YYYY-MM-DD format in local time
+    const [selectedDate, setSelectedDate] = useState(formatLocalDate(new Date())); // YYYY-MM-DD format in local time
     const [selectedMeal, setSelectedMeal] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
     const [qrData, setQrData] = useState<MealQRData | null>(null);
     const [mealStatus, setMealStatus] = useState<MealStatusData | null>(null);
@@ -50,10 +52,42 @@ export default function StudentMealQR() {
     const [timeRemaining, setTimeRemaining] = useState<string>('');
 
     const mealTypes = [
-        { value: 'breakfast', label: 'Breakfast', icon: '🌅', time: '7:00 AM - 9:00 AM' },
-        { value: 'lunch', label: 'Lunch', icon: '🍱', time: '12:00 PM - 2:00 PM' },
-        { value: 'dinner', label: 'Dinner', icon: '🍽️', time: '7:00 PM - 9:00 PM' },
+        { value: 'breakfast', label: 'Breakfast', icon: '🌅', time: '7:00 AM - 10:00 AM' },
+        { value: 'lunch', label: 'Lunch', icon: '🍱', time: '1:00 PM - 3:00 PM' },
+        { value: 'dinner', label: 'Dinner', icon: '🍽️', time: '7:00 PM - 9:30 PM' },
     ];
+
+    // Fetch all meal statuses for the selected date
+    const { data: allMealsData } = useQuery({
+        queryKey: ['meals', 'student', 'status-all', selectedDate],
+        queryFn: async () => {
+            try {
+                const results = await Promise.all(
+                    mealTypes.map(meal =>
+                        mealsAPI.getQR(selectedDate, meal.value)
+                    )
+                );
+                return results.map(res => res?.data?.data);
+            } catch (error) {
+                console.error('Failed to fetch all meal statuses:', error);
+                return [];
+            }
+        },
+        refetchInterval: 5000,
+    });
+
+    // Get status for each meal type
+    const mealStatusMap = useMemo(() => {
+        const statusMap: Record<string, any> = {};
+        if (allMealsData) {
+            mealTypes.forEach((meal, index) => {
+                statusMap[meal.value] = allMealsData[index];
+            });
+        }
+        return statusMap;
+    }, [allMealsData]);
+
+    const getMealStatus = (mealType: string) => mealStatusMap[mealType];
 
     // Fetch meal status on load
     useEffect(() => {
@@ -96,9 +130,8 @@ export default function StudentMealQR() {
     const fetchMealStatus = async () => {
         try {
             const res = await mealsAPI.getQR(selectedDate, selectedMeal);
-            // Verify if res.data exists before accessing
-            if (res?.data) {
-                const data = res.data;
+            if (res?.data?.success) {
+                const data = res.data.data;
                 setMealStatus(data);
                 if (data.qr && !data.qr.isExpired) {
                     setQrData({
@@ -117,6 +150,14 @@ export default function StudentMealQR() {
     };
 
     const generateQR = async () => {
+        const mealStat = getMealStatus(selectedMeal);
+
+        // Check if meal is OFF
+        if (mealStat?.status === 'off' && !mealStat?.hasMeal) {
+            toast.error(`${selectedMeal} is turned OFF. Please turn it ON first in Meal Management.`);
+            return;
+        }
+
         setLoading(true);
         setError(null);
 
@@ -126,17 +167,17 @@ export default function StudentMealQR() {
                 mealType: selectedMeal,
             });
 
-            const data = res.data;
-            if (data.success && data.data) {
-                setQrData(data.data);
+            if (res.data?.success) {
+                setQrData(res.data.data);
+                setError(null);
+                // Refresh status to show new state
+                fetchMealStatus();
             } else {
-                setQrData(data); // Fallback for unexpected structure
+                setError(res.data?.message || 'Failed to generate QR code');
+                setQrData(null);
             }
-            setError(null);
-            // Refresh status to show new state
-            fetchMealStatus();
         } catch (err: any) {
-            setError(err.response?.data?.error || err.message || 'Failed to generate QR code');
+            setError(err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to generate QR code');
             setQrData(null);
         } finally {
             setLoading(false);
@@ -144,9 +185,13 @@ export default function StudentMealQR() {
     };
 
     const formatMinutes = (minutes: number) => {
+        if (minutes <= 0) return 'now';
+        if (minutes === 1) return '1 minute';
+        if (minutes < 60) return `${minutes}m`;
+
         const h = Math.floor(minutes / 60);
         const m = minutes % 60;
-        return h > 0 ? `${h}h ${m}m` : `${m}m`;
+        return m === 0 ? `${h}h` : `${h}h ${m}m`;
     };
 
     const handleRefresh = () => {
@@ -185,19 +230,36 @@ export default function StudentMealQR() {
                     <div>
                         <label className="block text-sm font-medium text-gray-300 mb-2">Select Meal Type</label>
                         <div className="grid grid-cols-3 gap-2">
-                            {mealTypes.map((meal) => (
-                                <button
-                                    key={meal.value}
-                                    onClick={() => setSelectedMeal(meal.value as any)}
-                                    className={`p-3 rounded-xl border transition-all ${selectedMeal === meal.value
-                                        ? 'bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border-cyan-500'
-                                        : 'bg-white/5 border-white/10 hover:border-white/20'
-                                        }`}
-                                >
-                                    <div className="text-2xl mb-1">{meal.icon}</div>
-                                    <div className="text-xs text-gray-300">{meal.label}</div>
-                                </button>
-                            ))}
+                            {mealTypes.map((meal) => {
+                                const mealStat = getMealStatus(meal.value);
+                                const isOff = mealStat?.status === 'off';
+                                const isDisabled = isOff && !mealStat?.hasMeal;
+
+                                return (
+                                    <button
+                                        key={meal.value}
+                                        onClick={() => {
+                                            if (isDisabled) {
+                                                toast.error(`${meal.label} is turned OFF`);
+                                                return;
+                                            }
+                                            setSelectedMeal(meal.value as any);
+                                        }}
+                                        disabled={isDisabled}
+                                        className={`p-3 rounded-xl border transition-all ${isDisabled
+                                            ? 'opacity-50 cursor-not-allowed bg-red-500/10 border-red-500/30'
+                                            : selectedMeal === meal.value
+                                                ? 'bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border-cyan-500'
+                                                : 'bg-white/5 border-white/10 hover:border-white/20 cursor-pointer'
+                                            }`}
+                                        title={isDisabled ? `${meal.label} is OFF` : `Select ${meal.label}`}
+                                    >
+                                        <div className={`text-2xl mb-1 ${isDisabled ? 'opacity-50' : ''}`}>{meal.icon}</div>
+                                        <div className="text-xs text-gray-300">{meal.label}</div>
+                                        {isDisabled && <div className="text-[10px] text-red-400 mt-1">OFF</div>}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
@@ -361,9 +423,37 @@ export default function StudentMealQR() {
                                     </p>
                                 )}
                                 {!mealStatus?.activeMeal && (
-                                    <p className="text-sm text-gray-400 mt-2">
-                                        Outside meal hours. Next meal: {mealStatus?.nextMeal?.displayName} starts in {formatMinutes(mealStatus?.nextMeal?.startsIn || 0)}.
-                                    </p>
+                                    <div className="text-sm space-y-3 mt-2 p-4 bg-amber-500/5 border border-amber-500/20 rounded-lg">
+                                        <div className="flex items-center gap-2 text-amber-400">
+                                            <Clock className="w-5 h-5" />
+                                            <p className="font-semibold">No meal service right now</p>
+                                        </div>
+                                        {mealStatus?.nextMeal && (
+                                            <>
+                                                <div className="space-y-1">
+                                                    <p className="text-gray-300">
+                                                        <span className="font-semibold">{mealStatus.nextMeal.displayName}</span> arrives in{' '}
+                                                        <span className="font-bold text-cyan-400">{formatMinutes(mealStatus.nextMeal.startsIn || 0)}</span>
+                                                    </p>
+                                                    <p className="text-xs text-gray-500">
+                                                        Service hours: <span className="text-cyan-400 font-semibold">{mealStatus.nextMeal.timeWindow}</span>
+                                                    </p>
+                                                </div>
+                                            </>
+                                        )}
+                                        {/* Meal Times Info */}
+                                        <div className="border-t border-amber-500/20 pt-3 mt-3">
+                                            <p className="text-xs font-semibold text-gray-400 mb-2">Daily Meal Schedule:</p>
+                                            <div className="space-y-1 text-xs text-gray-300">
+                                                <p>🌅 <span className="font-semibold">Breakfast:</span> 7:00 AM - 10:00 AM</p>
+                                                <p>🍱 <span className="font-semibold">Lunch:</span> 1:00 PM - 3:00 PM</p>
+                                                <p>🍽️ <span className="font-semibold">Dinner:</span> 7:00 PM - 9:30 PM</p>
+                                            </div>
+                                            <p className="text-[10px] text-gray-500 mt-2 italic">
+                                                💡 <span className="font-semibold">Meal Admin</span> can open/close times for special cases
+                                            </p>
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                         )}
@@ -382,6 +472,42 @@ export default function StudentMealQR() {
                     <li>4. The QR code expires at the end of the meal time slot</li>
                     <li>5. You will receive an email confirmation once your meal is scanned</li>
                 </ul>
+            </div>
+
+            {/* Meal Times Schedule */}
+            <div className="backdrop-blur-xl bg-gradient-to-br from-cyan-500/10 to-blue-500/10 border border-cyan-500/30 rounded-2xl p-6">
+                <h3 className="font-semibold text-white mb-4 flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-cyan-400" />
+                    Meal Service Hours
+                </h3>
+                <div className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="bg-white/5 rounded-lg p-4 border border-cyan-500/20">
+                            <p className="text-2xl mb-2">🌅</p>
+                            <h4 className="font-bold text-cyan-400 mb-1">Breakfast</h4>
+                            <p className="text-white font-semibold">7:00 AM - 10:00 AM</p>
+                            <p className="text-xs text-gray-400 mt-1">3 hours available</p>
+                        </div>
+                        <div className="bg-white/5 rounded-lg p-4 border border-cyan-500/20">
+                            <p className="text-2xl mb-2">🍱</p>
+                            <h4 className="font-bold text-cyan-400 mb-1">Lunch</h4>
+                            <p className="text-white font-semibold">1:00 PM - 3:00 PM</p>
+                            <p className="text-xs text-gray-400 mt-1">2 hours available</p>
+                        </div>
+                        <div className="bg-white/5 rounded-lg p-4 border border-cyan-500/20">
+                            <p className="text-2xl mb-2">🍽️</p>
+                            <h4 className="font-bold text-cyan-400 mb-1">Dinner</h4>
+                            <p className="text-white font-semibold">7:00 PM - 9:30 PM</p>
+                            <p className="text-xs text-gray-400 mt-1">2.5 hours available</p>
+                        </div>
+                    </div>
+                    <div className="bg-orange-500/10 border border-orange-500/30 rounded-lg p-4 mt-3">
+                        <p className="text-sm text-orange-300 font-semibold mb-1">⚙️ Admin Override</p>
+                        <p className="text-xs text-gray-300">
+                            Meal Admins can open or extend meal times for special cases. If a meal is opened outside normal hours, you'll be able to generate QR codes during that time.
+                        </p>
+                    </div>
+                </div>
             </div>
         </div>
     );

@@ -1,12 +1,31 @@
 import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 
-export function successResponse<T>(data: T, status = 200) {
-    return NextResponse.json({ success: true, data }, { status });
+export function successResponse<T>(data: T, message?: string | number, status?: number) {
+    // Handle overloaded signatures
+    let finalStatus = 200;
+    let finalMessage: string | undefined;
+
+    if (typeof message === 'number') {
+        finalStatus = message;
+    } else if (typeof message === 'string') {
+        finalMessage = message;
+        finalStatus = typeof status === 'number' ? status : 200;
+    }
+
+    const response: any = { success: true, data };
+    if (finalMessage) {
+        response.message = finalMessage;
+    }
+    return NextResponse.json(response, { status: finalStatus });
 }
 
-export function errorResponse(message: string, status = 400) {
-    return NextResponse.json({ success: false, error: message }, { status });
+export function errorResponse(message: string, status?: number, details?: Record<string, any>) {
+    const response: any = { success: false, error: message };
+    if (details) {
+        response.details = details;
+    }
+    return NextResponse.json(response, { status: status || 400 });
 }
 
 export function validationErrorResponse(error: ZodError) {

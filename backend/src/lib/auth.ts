@@ -43,6 +43,7 @@ export async function getUserById(userId: string) {
             phone: users.phone,
             profileImage: users.profileImage,
             isActive: users.isActive,
+            isApproved: users.isApproved,
             mealDefaultStatus: users.mealDefaultStatus,
             studentId: users.studentId, // Read from column
             createdAt: users.createdAt,
@@ -140,6 +141,25 @@ export function extractToken(authHeader: string | null): string | null {
         return null;
     }
     return authHeader.split(' ')[1];
+}
+
+export async function verifyAuthToken(req: Request) {
+    try {
+        const authHeader = req.headers.get('Authorization');
+        const token = extractToken(authHeader);
+        if (!token) return { valid: false };
+
+        const payload = verifyToken(token);
+        if (!payload) return { valid: false };
+
+        const user = await getUserById(payload.userId);
+        if (!user || !user.isActive) return { valid: false };
+
+        return { valid: true, user, payload };
+    } catch (error) {
+        console.error('Auth verification error:', error);
+        return { valid: false };
+    }
 }
 
 export async function generateStudentId(): Promise<string> {

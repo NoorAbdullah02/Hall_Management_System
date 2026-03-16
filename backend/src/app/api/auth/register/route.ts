@@ -6,6 +6,7 @@ import { registerSchema } from '@/lib/validations';
 import { hashPassword, generateToken, generateStudentId, getUserById } from '@/lib/auth';
 import { successResponse, errorResponse, validationErrorResponse, serverErrorResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
+import { sendEmail, registrationConfirmationEmail } from '@/lib/brevo';
 
 const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'superadmin@hall.com';
 
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest) {
                 role,
                 studentId,
                 isActive: true,
+                isApproved: role === 'student' ? true : false,
             })
             .returning();
 
@@ -86,6 +88,10 @@ export async function POST(request: NextRequest) {
 
         // Log audit
         await audit.register(createdUser.id, createdUser.role);
+
+        // Send welcome email
+        const emailContent = registrationConfirmationEmail(createdUser.name, createdUser.email, createdUser.role);
+        await sendEmail({ to: createdUser.email, ...emailContent });
 
         const fullUser = await getUserById(createdUser.id);
 

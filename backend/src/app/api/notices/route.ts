@@ -1,11 +1,12 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/db';
-import { notices, users, seats, rooms, floors } from '@/db/schema';
+import { notices, users, seats, rooms, floors, halls } from '@/db/schema';
 import { eq, and, desc, or, isNull, gt } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { createNoticeSchema } from '@/lib/validations';
 import { successResponse, validationErrorResponse, serverErrorResponse, errorResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
+import { sendEmail, noticePublishedEmail } from '@/lib/brevo';
 
 // GET all relevant notices
 export async function GET(request: NextRequest) {
@@ -116,6 +117,51 @@ export async function POST(request: NextRequest) {
                 .returning();
 
             await audit.create(user.userId, 'notices', newNotice[0].id, { title, isGlobal });
+
+            // Send notice email to relevant users asynchronously (don't block the response)
+            setImmediate(async () => {
+                try {
+                    let recipientEmails: { email: string; name: string }[] = [];
+
+                    if (isGlobal) {
+                        // Send to all active users
+                        const allUsers = await db
+                            .select({ email: users.email, name: users.name })
+                            .from(users)
+                            .where(eq(users.isActive, true));
+                        recipientEmails = allUsers;
+                    } else if (hallId) {
+                        // Send to all users in the specific hall
+                        const hallUsers = await db
+                            .select({ email: users.email, name: users.name })
+                            .from(users)
+                            .innerJoin(seats, eq(users.id, seats.studentId))
+                            .innerJoin(rooms, eq(seats.roomId, rooms.id))
+                            .innerJoin(floors, eq(rooms.floorId, floors.id))
+                            .innerJoin(halls, eq(floors.hallId, halls.id))
+                            .where(and(
+                                eq(halls.id, hallId),
+                                eq(users.isActive, true),
+                                eq(users.role, 'student')
+                            ));
+                        recipientEmails = hallUsers.map(u => ({ email: u.email, name: u.name }));
+                    }
+
+                    // Send emails to all recipients
+                    for (const recipient of recipientEmails) {
+                        const emailContent = noticePublishedEmail(
+                            recipient.name,
+                            title,
+                            content,
+                            isGlobal ? undefined : 'Your Hall'
+                        );
+                        await sendEmail({ to: recipient.email, ...emailContent });
+                    }
+                } catch (emailError) {
+                    console.error('Failed to send notice emails:', emailError);
+                    // Don't fail the request if email sending fails
+                }
+            });
 
             return successResponse({ notice: newNotice[0] }, 201);
         } catch (error) {

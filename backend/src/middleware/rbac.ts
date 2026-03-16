@@ -34,37 +34,45 @@ export async function withAuth(
     request: NextRequest,
     handler: (req: AuthenticatedRequest, user: JWTPayload) => Promise<NextResponse>
 ): Promise<NextResponse> {
-    const authHeader = request.headers.get('authorization');
-    const token = extractToken(authHeader);
+    try {
+        const authHeader = request.headers.get('authorization');
+        const token = extractToken(authHeader);
 
-    if (!token) {
+        if (!token) {
+            return NextResponse.json(
+                { success: false, error: 'Authentication required' },
+                { status: 401 }
+            );
+        }
+
+        const payload = verifyToken(token);
+        if (!payload) {
+            return NextResponse.json(
+                { success: false, error: 'Invalid or expired token' },
+                { status: 401 }
+            );
+        }
+
+        // Verify user still exists and is active
+        const user = await getUserById(payload.userId);
+        if (!user || !user.isActive) {
+            return NextResponse.json(
+                { success: false, error: 'User not found or inactive' },
+                { status: 401 }
+            );
+        }
+
+        // Update payload with current role from database to handle role changes
+        payload.role = user.role;
+
+        return handler(request as AuthenticatedRequest, payload);
+    } catch (error) {
+        console.error('withAuth error:', error);
         return NextResponse.json(
-            { error: 'Authentication required' },
-            { status: 401 }
+            { success: false, error: 'Authentication server error' },
+            { status: 500 }
         );
     }
-
-    const payload = verifyToken(token);
-    if (!payload) {
-        return NextResponse.json(
-            { error: 'Invalid or expired token' },
-            { status: 401 }
-        );
-    }
-
-    // Verify user still exists and is active
-    const user = await getUserById(payload.userId);
-    if (!user || !user.isActive) {
-        return NextResponse.json(
-            { error: 'User not found or inactive' },
-            { status: 401 }
-        );
-    }
-
-    // Update payload with current role from database to handle role changes
-    payload.role = user.role;
-
-    return handler(request as AuthenticatedRequest, payload);
 }
 
 // Middleware to require specific roles

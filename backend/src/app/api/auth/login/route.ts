@@ -37,6 +37,11 @@ export async function POST(request: NextRequest) {
             return errorResponse('Account is deactivated', 401);
         }
 
+        // Check if approved
+        if (!foundUser.isApproved) {
+            return errorResponse('Your account is pending approval by Super Admin', 401);
+        }
+
         // Verify password
         const isValid = await verifyPassword(password, foundUser.password);
         if (!isValid) {

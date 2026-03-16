@@ -1,7 +1,8 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '@/store/authStore';
 
-const API_BASE_URL = '/api';
+// Use environment variable or fall back to localhost
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 export const api = axios.create({
     baseURL: API_BASE_URL,
@@ -121,6 +122,18 @@ export const mealsAPI = {
     getScanStats: () => api.get('/meals/scan-student-qr'),
     getDailyParticipationStats: (params: { date: string; hallId?: string }) =>
         api.get('/meals/daily-stats', { params }),
+
+    // Meal Schedules with times
+    getMealSchedules: (params: { date?: string; hallId?: string }) =>
+        api.get('/meals/schedules', { params }),
+
+    // Meal Time Management (Meal Admin)
+    openMeal: (mealScheduleId: string, extensionMinutes?: number) =>
+        api.post('/meals/time-management', { mealScheduleId, extensionMinutes }),
+    extendMealTime: (mealScheduleId: string, extensionMinutes: number) =>
+        api.put('/meals/time-management', { mealScheduleId, extensionMinutes }),
+    closeMeal: (mealScheduleId: string) =>
+        api.delete('/meals/time-management', { params: { id: mealScheduleId } }),
 };
 
 export const complaintsAPI = {
@@ -160,7 +173,7 @@ export const usersAPI = {
     getAll: (role?: string, search?: string, unassigned?: boolean, date?: string) =>
         api.get('/users', { params: { role, search, unassigned, date } }),
     getById: (id: string) => api.get(`/users/${id}`),
-    update: (id: string, data: Partial<{ name: string; phone: string; isActive: boolean; role: string }>) =>
+    update: (id: string, data: Partial<{ name: string; phone: string; isActive: boolean; isApproved: boolean; role: string }>) =>
         api.put(`/users/${id}`, data),
     delete: (id: string) => api.delete(`/users/${id}`),
     uploadProfileImage: (file: File) => {
@@ -206,3 +219,18 @@ export const expensesAPI = {
 export const dashboardAPI = {
     getMetrics: () => api.get('/dashboard/metrics'),
 };
+
+export const roomChangesAPI = {
+    getAll: (status?: string, studentId?: string) =>
+        api.get('/room-changes', { params: { status, studentId } }),
+    createRequest: (data: { requestedSeatId?: string; requestedRoomId?: string; reason: string }) =>
+        api.post('/room-changes', data),
+    reviewRequest: (requestId: string, status: 'approved' | 'rejected', adminNotes?: string) =>
+        api.put(`/room-changes?id=${requestId}`, { status, adminNotes }),
+};
+
+export const aiAPI = {
+    chat: (message: string, chatHistory: any[]) =>
+        api.post('/ai/chat', { message, chatHistory }),
+};
+

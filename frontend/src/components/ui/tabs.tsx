@@ -3,7 +3,7 @@ export const Tabs = ({ children, defaultValue, className = '' }: any) => {
     const [value, setValue] = React.useState(defaultValue);
 
     return (
-        <div className={className} data-value={value} data-set-value={setValue}>
+        <div className={className} data-value={value}>
             {React.Children.map(children, child =>
                 React.cloneElement(child, { value, setValue })
             )}

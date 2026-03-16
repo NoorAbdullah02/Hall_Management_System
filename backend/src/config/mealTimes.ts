@@ -2,12 +2,12 @@
 export const MEAL_TIMES = {
     breakfast: {
         start: { hour: 7, minute: 0 },
-        end: { hour: 9, minute: 30 },
+        end: { hour: 10, minute: 0 },
         displayName: 'Breakfast',
     },
     lunch: {
-        start: { hour: 12, minute: 0 },
-        end: { hour: 14, minute: 30 },
+        start: { hour: 13, minute: 0 },
+        end: { hour: 15, minute: 0 },
         displayName: 'Lunch',
     },
     dinner: {
@@ -28,12 +28,15 @@ export interface MealWindow {
     isActive: boolean;
 }
 
-/**
- * Get the current active meal window based on current time
- */
+
 export function getCurrentMealWindow(): MealWindow | null {
     const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    // Normalize to UTC+6 (Bangladesh Standard Time)
+    // now.getTime() is in UTC ms. 
+    // We want the hour/minute as it would be in UTC+6.
+    const bstOffset = 6 * 60; // 6 hours in minutes
+    const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const currentMinutes = (utcMinutes + bstOffset) % (24 * 60);
 
     for (const [mealType, times] of Object.entries(MEAL_TIMES)) {
         const startMinutes = times.start.hour * 60 + times.start.minute;
@@ -59,7 +62,9 @@ export function getCurrentMealWindow(): MealWindow | null {
  */
 export function getNextMealWindow(): MealWindow | null {
     const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const bstOffset = 6 * 60;
+    const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const currentMinutes = (utcMinutes + bstOffset) % (24 * 60);
 
     const mealEntries = Object.entries(MEAL_TIMES) as [MealType, typeof MEAL_TIMES[MealType]][];
 

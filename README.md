@@ -10,7 +10,7 @@ A futuristic, enterprise-grade Smart Hall & Meal Management System with QR-based
 - **PostgreSQL** - Database
 - **JWT** - Authentication
 - **Zod** - Validation
-- **ImageKit** - Image uploads
+- **Cloudinary** - Image uploads
 - **Brevo** - Email notifications
 
 ### Frontend
@@ -120,7 +120,7 @@ cd frontend && npm run dev
 
 ### Payment System
 - Students submit payments
-- Upload receipt via ImageKit
+- Upload receipt via Cloudinary
 - Admin verify/reject with email alerts
 
 ### Global Search (Ctrl+K)

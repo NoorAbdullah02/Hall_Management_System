@@ -30,7 +30,7 @@ const navItems = [
     { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', roles: 'all' },
     { path: '/halls', icon: Building2, label: 'Halls', roles: ['super_admin', 'hall_admin'] },
     { path: '/floors', icon: Layers, label: 'Floors', roles: ['super_admin', 'hall_admin', 'floor_admin'] },
-    { path: '/rooms', icon: DoorOpen, label: 'Rooms', roles: 'all' },
+    { path: '/rooms', icon: DoorOpen, label: 'Rooms', roles: ['super_admin', 'hall_admin', 'floor_admin', 'student'] },
     { path: '/meals', icon: UtensilsCrossed, label: 'Meals', roles: 'all' },
     { path: '/complaints', icon: MessageSquareWarning, label: 'Complaints', roles: 'all' },
     { path: '/payments', icon: CreditCard, label: 'Payments', roles: 'all' },

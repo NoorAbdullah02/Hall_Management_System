@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
-import { seats, users, rooms } from '@/db/schema';
+import { seats, users, rooms, floors, halls } from '@/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import { withRole } from '@/middleware/rbac';
 import { assignSeatSchema } from '@/lib/validations';
 import { successResponse, errorResponse, validationErrorResponse, notFoundResponse, serverErrorResponse } from '@/lib/responses';
 import { audit } from '@/lib/audit';
+import { sendEmail, roomAssignmentEmail } from '@/lib/brevo';
 
 // POST assign student to seat
 export async function POST(request: NextRequest) {
@@ -89,6 +90,34 @@ export async function POST(request: NextRequest) {
                 .returning();
 
             await audit.create(user.userId, 'seat_assignment', updated[0].id, { roomId, seatNumber: updated[0].seatNumber, studentId });
+
+            // Send room assignment email to student
+            try {
+                const roomDetails = await db
+                    .select({
+                        roomNumber: rooms.roomNumber,
+                        hallName: halls.name,
+                        floorName: floors.floorNumber
+                    })
+                    .from(rooms)
+                    .innerJoin(floors, eq(rooms.floorId, floors.id))
+                    .innerJoin(halls, eq(floors.hallId, halls.id))
+                    .where(eq(rooms.id, roomId))
+                    .limit(1);
+
+                if (roomDetails.length > 0) {
+                    const emailContent = roomAssignmentEmail(
+                        student[0].name,
+                        roomDetails[0].roomNumber,
+                        roomDetails[0].hallName,
+                        `Floor ${roomDetails[0].floorName}`
+                    );
+                    await sendEmail({ to: student[0].email, ...emailContent });
+                }
+            } catch (emailError) {
+                console.error('Failed to send room assignment email:', emailError);
+                // Don't fail the request if email fails
+            }
 
             return successResponse({
                 message: 'Student assigned to seat successfully',

@@ -18,6 +18,7 @@ import UsersPage from '@/pages/UsersPage';
 import NoticesPage from '@/pages/NoticesPage';
 import ExpensesPage from '@/pages/ExpensesPage';
 import ProfilePage from '@/pages/ProfilePage';
+import VapiAssistant from '@/components/VapiAssistant';
 
 // Protected route component
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -49,52 +50,55 @@ export default function App() {
     const { isAuthenticated } = useAuthStore();
 
     return (
-        <Routes>
-            {/* Public routes */}
-            <Route
-                path="/login"
-                element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />}
-            />
-            <Route
-                path="/register"
-                element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <RegisterPage />}
-            />
-            <Route
-                path="/register/student"
-                element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <StudentRegisterPage />}
-            />
-            <Route
-                path="/register/admin"
-                element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <AdminRegisterPage />}
-            />
+        <>
+            <Routes>
+                {/* Public routes */}
+                <Route
+                    path="/login"
+                    element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />}
+                />
+                <Route
+                    path="/register"
+                    element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <RegisterPage />}
+                />
+                <Route
+                    path="/register/student"
+                    element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <StudentRegisterPage />}
+                />
+                <Route
+                    path="/register/admin"
+                    element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <AdminRegisterPage />}
+                />
 
-            {/* Protected routes with dashboard layout */}
-            <Route
-                path="/"
-                element={
-                    <ProtectedRoute>
-                        <DashboardLayout />
-                    </ProtectedRoute>
-                }
-            >
-                <Route index element={<Navigate to="/dashboard" replace />} />
-                <Route path="dashboard" element={<Dashboard />} />
-                <Route path="analytics" element={<AdminRoute><RealTimeDashboard /></AdminRoute>} />
-                <Route path="halls" element={<AdminRoute><HallsPage /></AdminRoute>} />
-                <Route path="floors" element={<AdminRoute><FloorsPage /></AdminRoute>} />
-                <Route path="rooms" element={<AdminRoute><RoomsPage /></AdminRoute>} />
-                <Route path="meals" element={<MealsPage />} />
-                <Route path="meal-management" element={<MealManagementPage />} />
-                <Route path="complaints" element={<ComplaintsPage />} />
-                <Route path="payments" element={<PaymentsPage />} />
-                <Route path="expenses" element={<AdminRoute><ExpensesPage /></AdminRoute>} />
-                <Route path="notices" element={<AdminRoute><NoticesPage /></AdminRoute>} />
-                <Route path="users" element={<AdminRoute><UsersPage /></AdminRoute>} />
-                <Route path="profile" element={<ProfilePage />} />
-            </Route>
+                {/* Protected routes with dashboard layout */}
+                <Route
+                    path="/"
+                    element={
+                        <ProtectedRoute>
+                            <DashboardLayout />
+                        </ProtectedRoute>
+                    }
+                >
+                    <Route index element={<Navigate to="/dashboard" replace />} />
+                    <Route path="dashboard" element={<Dashboard />} />
+                    <Route path="analytics" element={<AdminRoute><RealTimeDashboard /></AdminRoute>} />
+                    <Route path="halls" element={<AdminRoute><HallsPage /></AdminRoute>} />
+                    <Route path="floors" element={<AdminRoute><FloorsPage /></AdminRoute>} />
+                    <Route path="rooms" element={<ProtectedRoute><RoomsPage /></ProtectedRoute>} />
+                    <Route path="meals" element={<MealsPage />} />
+                    <Route path="meal-management" element={<MealManagementPage />} />
+                    <Route path="complaints" element={<ComplaintsPage />} />
+                    <Route path="payments" element={<PaymentsPage />} />
+                    <Route path="expenses" element={<AdminRoute><ExpensesPage /></AdminRoute>} />
+                    <Route path="notices" element={<AdminRoute><NoticesPage /></AdminRoute>} />
+                    <Route path="users" element={<AdminRoute><UsersPage /></AdminRoute>} />
+                    <Route path="profile" element={<ProfilePage />} />
+                </Route>
 
-            {/* Catch all */}
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
+                {/* Catch all */}
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+            <VapiAssistant />
+        </>
     );
 }
